@@ -16,9 +16,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /health/ready:
+    get:
+      summary: Disponibilidad (comprueba la base de datos; Redis solo se informa)
+      responses:
+        "200":
+          description: Base de datos disponible; `cache` indica ok o degraded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ready" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /products:
     get:
-      summary: Listar productos (paginado, cacheado)
+      summary: Listar productos (paginado, ordenado por identificador ascendente, cacheado)
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Offset" }
@@ -26,6 +36,8 @@ paths:
         - { name: supplier_id, in: query, schema: { type: integer } }
         - { name: discontinued, in: query, schema: { type: boolean } }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Página de productos
           content:
@@ -41,6 +53,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ProductCreate" }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "201":
           description: Producto creado
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -55,6 +69,8 @@ paths:
     get:
       summary: Consultar producto
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Producto con su categoría y proveedor
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -73,6 +89,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ProductUpdate" }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Producto actualizado
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -86,11 +104,13 @@ paths:
         "428": { $ref: "#/components/responses/PreconditionRequired" }
   /categories:
     get:
-      summary: Listar categorías (paginado, cacheado)
+      summary: Listar categorías (paginado, ordenado por identificador ascendente, cacheado)
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Offset" }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Página de categorías
           content:
@@ -105,6 +125,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/CategoryCreate" }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "201":
           description: Categoría creada
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -120,6 +142,8 @@ paths:
     get:
       summary: Consultar categoría
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Categoría
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -138,6 +162,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/CategoryUpdate" }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Categoría actualizada
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -152,12 +178,14 @@ paths:
         "428": { $ref: "#/components/responses/PreconditionRequired" }
   /suppliers:
     get:
-      summary: Listar proveedores (paginado, cacheado)
+      summary: Listar proveedores (paginado, ordenado por identificador ascendente, cacheado)
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Offset" }
         - { name: country, in: query, schema: { type: string } }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Página de proveedores
           content:
@@ -172,6 +200,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/SupplierCreate" }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "201":
           description: Proveedor creado
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -186,6 +216,8 @@ paths:
     get:
       summary: Consultar proveedor
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Proveedor
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -204,6 +236,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/SupplierUpdate" }
       responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
         "200":
           description: Proveedor actualizado
           headers: { ETag: { $ref: "#/components/headers/ETag" } }
@@ -237,6 +271,16 @@ components:
       description: ETag del recurso tal como se consultó
       schema: { type: string }
   responses:
+    ServiceUnavailable:
+      description: >
+        La base de datos no responde o se perdió la conexión. Mensaje genérico,
+        sin detalles internos; incluye la cabecera Retry-After.
+      headers:
+        Retry-After: { schema: { type: integer }, description: Segundos sugeridos antes de reintentar }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    InternalError:
+      description: Error inesperado; mensaje genérico con un identificador de error para el log
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
     Unauthorized:
       description: Falta la clave de escritura o es inválida
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -261,6 +305,13 @@ components:
       required: [status]
       properties:
         status: { type: string, example: ok }
+    Ready:
+      type: object
+      required: [status, database, cache]
+      properties:
+        status: { type: string, example: ok }
+        database: { type: string, enum: [ok] }
+        cache: { type: string, enum: [ok, degraded] }
     Error:
       type: object
       required: [error]
@@ -296,7 +347,7 @@ components:
         - type: object
           required: [category_id, version]
           properties:
-            category_id: { type: integer }
+            category_id: { type: integer, minimum: 1, maximum: 32767 }
             version: { type: integer, minimum: 1 }
     CategoryPage:
       allOf:
@@ -336,7 +387,7 @@ components:
         - type: object
           required: [supplier_id, version]
           properties:
-            supplier_id: { type: integer }
+            supplier_id: { type: integer, minimum: 1, maximum: 32767 }
             version: { type: integer, minimum: 1 }
     SupplierPage:
       allOf:
@@ -349,26 +400,26 @@ components:
       required: [product_name, supplier_id, category_id]
       properties:
         product_name: { type: string, minLength: 1, maxLength: 40 }
-        supplier_id: { type: integer }
-        category_id: { type: integer }
+        supplier_id: { type: integer, minimum: 1, maximum: 32767 }
+        category_id: { type: integer, minimum: 1, maximum: 32767 }
         quantity_per_unit: { type: [string, "null"], maxLength: 20 }
-        unit_price: { type: number, minimum: 0, default: 0 }
-        units_in_stock: { type: integer, minimum: 0, default: 0 }
-        units_on_order: { type: integer, minimum: 0, default: 0 }
-        reorder_level: { type: integer, minimum: 0, default: 0 }
+        unit_price: { type: number, minimum: 0, maximum: 99999999.99, default: 0 }
+        units_in_stock: { type: integer, minimum: 0, maximum: 32767, default: 0 }
+        units_on_order: { type: integer, minimum: 0, maximum: 32767, default: 0 }
+        reorder_level: { type: integer, minimum: 0, maximum: 32767, default: 0 }
         discontinued: { type: boolean, default: false }
     ProductUpdate:
       type: object
       minProperties: 1
       properties:
         product_name: { type: string, minLength: 1, maxLength: 40 }
-        supplier_id: { type: integer }
-        category_id: { type: integer }
+        supplier_id: { type: integer, minimum: 1, maximum: 32767 }
+        category_id: { type: integer, minimum: 1, maximum: 32767 }
         quantity_per_unit: { type: [string, "null"], maxLength: 20 }
-        unit_price: { type: number, minimum: 0 }
-        units_in_stock: { type: integer, minimum: 0 }
-        units_on_order: { type: integer, minimum: 0 }
-        reorder_level: { type: integer, minimum: 0 }
+        unit_price: { type: number, minimum: 0, maximum: 99999999.99 }
+        units_in_stock: { type: integer, minimum: 0, maximum: 32767 }
+        units_on_order: { type: integer, minimum: 0, maximum: 32767 }
+        reorder_level: { type: integer, minimum: 0, maximum: 32767 }
         discontinued: { type: boolean }
     Product:
       allOf:

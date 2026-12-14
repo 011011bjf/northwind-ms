@@ -20,6 +20,8 @@ Se define en un archivo `.env` local o en el host de despliegue, nunca en git. E
 | `REDIS_URL` | Conexión a Redis |
 | `WRITE_API_KEY` | Clave que se espera en `X-API-Key` para escribir |
 | `CACHE_TTL_SECONDS` | TTL de la caché de listados (30 por defecto) |
+| `DB_CONNECT_TIMEOUT_SECONDS` | Tiempo máximo para conectar a PostgreSQL (3 por defecto) |
+| `REDIS_TIMEOUT_SECONDS` | Tiempo máximo de espera a Redis (0.5 por defecto) |
 | `NORTHWIND_SQL_PATH` | Ruta de `northwind.sql` para la carga inicial |
 | `TEST_DATABASE_URL` | Base de datos de pruebas para los tests de integración |
 
@@ -70,4 +72,7 @@ Sustituir `$BASE` por `http://192.168.254.50:8000` y `$KEY` por el valor de `WRI
 | 11 | Repetir el `PATCH` con el `If-Match` anterior | 412, sin cambios | FR-011 |
 | 12 | `POST $BASE/categories` con un nombre ya existente | 409 | Historia 3 |
 | 13 | Dos `GET /products` seguidos, el segundo tras un `PATCH` | El segundo refleja el cambio de inmediato | Caché |
-| 14 | Detener Redis y repetir `GET /products` | Sigue respondiendo 200 (la caché falla en abierto) | Caché |
+| 14 | Detener Redis y repetir `GET /products` | Sigue respondiendo 200 en menos de 2 s (la caché falla en abierto) | Caché |
+| 15 | Con Redis detenido, `PATCH` de un producto con `If-Match` vigente | 200; el listado puede mostrar el dato anterior hasta 30 s | Caché |
+| 16 | Hacer inaccesible PostgreSQL y llamar `GET /products` y `POST /products` | 503 `database_unavailable` con `Retry-After`, sin traza ni credenciales; el contenedor sigue vivo | Resiliencia |
+| 17 | Con PostgreSQL inaccesible, `GET /health` y `GET /health/ready` | `/health` 200; `/health/ready` 503. Al volver PostgreSQL, `/health/ready` da 200 y `GET /products` funciona sin reiniciar | Resiliencia |

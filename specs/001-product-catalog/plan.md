@@ -30,9 +30,9 @@ hace desde `northwind.sql` (solo las tablas del dominio catálogo). Detalle de d
 
 **Performance Goals**: p95 < 1 s en listado y detalle con el catálogo completo (SC-002)
 
-**Constraints**: sin secretos en git; toda configuración por variables de entorno; Redis caído NO MUST tumbar el servicio (la caché falla en abierto)
+**Constraints**: sin secretos en git; toda configuración por variables de entorno; Redis caído NO MUST tumbar el servicio (la caché falla en abierto, con timeout corto); PostgreSQL caído se responde con 503 y mensaje genérico sin tumbar el proceso; ningún error expone trazas ni credenciales
 
-**Scale/Scope**: dataset Northwind: 77 productos, 8 categorías, 29 proveedores; 3 recursos, 15 endpoints
+**Scale/Scope**: dataset Northwind: 77 productos, 8 categorías, 29 proveedores; 3 recursos, 14 operaciones HTTP (incluidos `/health` y `/health/ready`)
 
 ## Constitution Check
 

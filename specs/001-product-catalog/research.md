@@ -22,7 +22,7 @@ No quedan `NEEDS CLARIFICATION`. Las decisiones siguientes cierran lo que la spe
 
 ## 4. Caché de listados en Redis
 
-- **Decision**: se cachean solo `GET /products`, `/categories` y `/suppliers` (listados). Clave `catalog:list:<recurso>:g<generación>:<hash de parámetros>`. TTL corto configurable (`CACHE_TTL_SECONDS`, 30 por defecto). Cada escritura incrementa la clave de generación del recurso (`catalog:gen:<recurso>`) e invalida de golpe. Los productos dependen de categorías y proveedores, así que escribir en estos también incrementa la generación de productos. Si Redis falla, se registra y se sirve desde la base de datos.
+- **Decision**: se cachean solo `GET /products`, `/categories` y `/suppliers` (listados). Clave `catalog:list:<recurso>:g<generación>:<hash de parámetros>`. TTL corto configurable (`CACHE_TTL_SECONDS`, 30 por defecto). Cada escritura incrementa la clave de generación del recurso (`catalog:gen:<recurso>`) e invalida de golpe solo ese recurso: los items de los listados de productos llevan identificadores de categoría y proveedor, no sus datos, así que escribir en categorías o proveedores no invalida los listados de productos. Si Redis falla, se registra y se sirve desde la base de datos.
 - **Rationale**: el detalle no se cachea para que `ETag` siempre refleje la versión real. Invalidar por generación evita borrar claves una a una.
 - **Alternatives**: cachear detalle (arriesga ETag obsoleto); `SCAN` + `DEL` por prefijo (lento y no atómico).
 
@@ -51,3 +51,13 @@ No quedan `NEEDS CLARIFICATION`. Las decisiones siguientes cierran lo que la spe
 
 - **Decision**: imagen `python:3.12-slim`, usuario no root, `uvicorn`; se ejecuta en 192.168.254.50 con `docker run --env-file` (el archivo de entorno vive solo en ese host). Tests: unitarios con dobles, integración contra PostgreSQL de pruebas (`TEST_DATABASE_URL`) y `fakeredis`, y de contrato contra `contracts/openapi.yaml`.
 - **Rationale**: respeta principios IV y V sin añadir orquestación que el proyecto no pidió.
+
+## 9. Fallos de conexión con PostgreSQL y Redis
+
+- **Decision**:
+  - **PostgreSQL:** los errores de conexión o de tiempo de espera se traducen a `503 database_unavailable` con `Retry-After`, mensaje genérico y detalle solo en el log. El engine usa `pool_pre_ping=True` y `connect_timeout` configurable (`DB_CONNECT_TIMEOUT_SECONDS`, 3 s por defecto) para que una base de datos caída no deje las peticiones colgadas y las conexiones muertas se descarten tras un reinicio.
+  - **Redis:** además del fallo en abierto, el cliente usa `socket_connect_timeout` y `socket_timeout` (`REDIS_TIMEOUT_SECONDS`, 0,5 s por defecto); si la invalidación tras una escritura falla, se registra y la escritura no falla. Efecto aceptado: los listados pueden estar desactualizados hasta que venza el TTL (30 s).
+  - **Error inesperado:** un manejador global devuelve `500 internal_error` con un identificador que también se escribe en el log; nunca se expone la traza.
+  - **Health:** `/health` es liveness y no depende de nada externo (lo usa el `HEALTHCHECK` de Docker, así un fallo de base de datos no reinicia el contenedor en bucle). `/health/ready` es readiness: comprueba PostgreSQL (503 si falla) e informa `cache: degraded` si Redis no responde, sin fallar por ello.
+- **Rationale**: el proceso nunca se cae por una dependencia externa; el cliente recibe un mensaje claro y puede reintentar. Redis es opcional (solo caché); PostgreSQL es imprescindible, por eso su caída es un 503 y no un fallo en abierto.
+- **Alternatives**: reintentos automáticos dentro del servicio (ocultan el problema y alargan las peticiones); que `/health` compruebe la base de datos (Docker reiniciaría el contenedor sin arreglar nada); un circuit breaker (excesivo para este alcance).

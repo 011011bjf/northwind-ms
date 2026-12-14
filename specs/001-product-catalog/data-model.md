@@ -34,13 +34,13 @@ Los identificadores conservan los valores de Northwind.
 |-------|------|--------|
 | product_id | smallint, PK, secuencia | generado al crear |
 | product_name | varchar(40) | obligatorio, no vacío |
-| supplier_id | smallint, FK → suppliers | obligatorio, debe existir |
-| category_id | smallint, FK → categories | obligatorio, debe existir |
+| supplier_id | smallint, FK → suppliers | obligatorio, entre 1 y 32 767, debe existir |
+| category_id | smallint, FK → categories | obligatorio, entre 1 y 32 767, debe existir |
 | quantity_per_unit | varchar(20) | opcional |
-| unit_price | numeric(10,2) | ≥ 0, por defecto 0 |
-| units_in_stock | smallint | ≥ 0, por defecto 0 |
-| units_on_order | smallint | ≥ 0, por defecto 0 |
-| reorder_level | smallint | ≥ 0, por defecto 0 |
+| unit_price | numeric(10,2) | entre 0 y 99 999 999,99, por defecto 0 |
+| units_in_stock | smallint | entre 0 y 32 767, por defecto 0 |
+| units_on_order | smallint | entre 0 y 32 767, por defecto 0 |
+| reorder_level | smallint | entre 0 y 32 767, por defecto 0 |
 | discontinued | boolean | por defecto false |
 | version | integer | obligatorio, inicia en 1, +1 en cada actualización |
 
@@ -49,6 +49,11 @@ Los identificadores conservan los valores de Northwind.
 - Una categoría tiene muchos productos; un producto pertenece a una categoría.
 - Un proveedor suministra muchos productos; un producto tiene un proveedor.
 - Índices en `products(category_id)`, `products(supplier_id)` y `products(discontinued)` para los filtros de FR-001.
+
+## Orden de los listados
+
+- Todos los listados se devuelven ordenados por su identificador ascendente, para que la paginación con `limit`/`offset` sea estable.
+- Valores fuera de los rangos de arriba se rechazan con 422 antes de llegar a la base de datos.
 
 ## Transiciones y reglas de ciclo de vida
 
