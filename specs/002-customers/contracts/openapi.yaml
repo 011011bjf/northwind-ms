@@ -1,0 +1,245 @@
+openapi: 3.1.0
+info:
+  title: Customers Service
+  version: 1.0.0
+  description: >
+    Clientes de Northwind. Lecturas abiertas; POST y PATCH requieren la cabecera X-API-Key.
+    PATCH requiere If-Match con el ETag obtenido al consultar el cliente.
+paths:
+  /health:
+    get:
+      summary: Estado del servicio
+      responses:
+        "200":
+          description: Servicio operativo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /health/ready:
+    get:
+      summary: Disponibilidad (comprueba la base de datos; Redis solo se informa)
+      responses:
+        "200":
+          description: Base de datos disponible; `cache` indica ok o degraded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ready" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /customers:
+    get:
+      summary: Listar clientes (paginado, ordenado por código ascendente, cacheado)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - { name: country, in: query, description: País (coincidencia exacta sin distinguir mayúsculas), schema: { type: string, maxLength: 15 } }
+        - { name: city, in: query, description: Ciudad (coincidencia exacta sin distinguir mayúsculas), schema: { type: string, maxLength: 15 } }
+        - { name: search, in: query, description: Texto contenido en el nombre de la empresa (sin distinguir mayúsculas), schema: { type: string, maxLength: 40 } }
+      responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "200":
+          description: Página de clientes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      summary: Crear cliente
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerCreate" }
+      responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "201":
+          description: Cliente creado
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /customers/{customer_id}:
+    parameters:
+      - name: customer_id
+        in: path
+        required: true
+        description: Código del cliente; se normaliza a mayúsculas. Un código con formato inválido se trata como inexistente (404).
+        schema: { type: string }
+    get:
+      summary: Consultar cliente
+      responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "200":
+          description: Cliente
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      summary: Actualizar cliente (parcial; el código no se puede cambiar)
+      security: [{ ApiKey: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/IfMatch" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerUpdate" }
+      responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "200":
+          description: Cliente actualizado
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  headers:
+    ETag:
+      description: Versión vigente del cliente entre comillas, p. ej. "3"
+      schema: { type: string }
+  parameters:
+    Limit:
+      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Offset:
+      { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag del cliente tal como se consultó
+      schema: { type: string }
+  responses:
+    ServiceUnavailable:
+      description: >
+        La base de datos no responde o se perdió la conexión. Mensaje genérico,
+        sin detalles internos; incluye la cabecera Retry-After.
+      headers:
+        Retry-After: { schema: { type: integer }, description: Segundos sugeridos antes de reintentar }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    InternalError:
+      description: Error inesperado; mensaje genérico con un identificador de error para el log
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unauthorized:
+      description: Falta la clave de escritura o es inválida
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: El cliente no existe
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Conflict:
+      description: Ya existe un cliente con ese código; el existente no se modifica
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    PreconditionFailed:
+      description: La versión indicada en If-Match ya no es la vigente; no se modificó nada
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    PreconditionRequired:
+      description: Falta la cabecera If-Match
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    ValidationError:
+      description: Datos inválidos, con el detalle de cada campo
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, example: ok }
+    Ready:
+      type: object
+      required: [status, database, cache]
+      properties:
+        status: { type: string, example: ok }
+        database: { type: string, enum: [ok] }
+        cache: { type: string, enum: [ok, degraded] }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+    CustomerCreate:
+      type: object
+      additionalProperties: false
+      required: [customer_id, company_name]
+      properties:
+        customer_id: { type: string, pattern: "^[A-Za-z0-9]{5}$", description: Se guarda en mayúsculas }
+        company_name: { type: string, minLength: 1, maxLength: 40 }
+        contact_name: { type: [string, "null"], maxLength: 30 }
+        contact_title: { type: [string, "null"], maxLength: 30 }
+        address: { type: [string, "null"], maxLength: 60 }
+        city: { type: [string, "null"], maxLength: 15 }
+        region: { type: [string, "null"], maxLength: 15 }
+        postal_code: { type: [string, "null"], maxLength: 10 }
+        country: { type: [string, "null"], maxLength: 15 }
+        phone: { type: [string, "null"], maxLength: 24 }
+    CustomerUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        company_name: { type: string, minLength: 1, maxLength: 40 }
+        contact_name: { type: [string, "null"], maxLength: 30 }
+        contact_title: { type: [string, "null"], maxLength: 30 }
+        address: { type: [string, "null"], maxLength: 60 }
+        city: { type: [string, "null"], maxLength: 15 }
+        region: { type: [string, "null"], maxLength: 15 }
+        postal_code: { type: [string, "null"], maxLength: 10 }
+        country: { type: [string, "null"], maxLength: 15 }
+        phone: { type: [string, "null"], maxLength: 24 }
+    Customer:
+      type: object
+      required: [customer_id, company_name, version]
+      properties:
+        customer_id: { type: string, pattern: "^[A-Z0-9]{5}$" }
+        company_name: { type: string, minLength: 1, maxLength: 40 }
+        contact_name: { type: [string, "null"], maxLength: 30 }
+        contact_title: { type: [string, "null"], maxLength: 30 }
+        address: { type: [string, "null"], maxLength: 60 }
+        city: { type: [string, "null"], maxLength: 15 }
+        region: { type: [string, "null"], maxLength: 15 }
+        postal_code: { type: [string, "null"], maxLength: 10 }
+        country: { type: [string, "null"], maxLength: 15 }
+        phone: { type: [string, "null"], maxLength: 24 }
+        version: { type: integer, minimum: 1 }
+    CustomerPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Customer" } }
+    PageMeta:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
