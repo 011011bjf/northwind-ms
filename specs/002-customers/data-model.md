@@ -30,6 +30,7 @@ Reglas comunes a los textos:
 ## Índices
 
 - Clave primaria sobre `customer_id` (cubre el detalle y el orden de los listados).
+- Restricciones CHECK: `customer_id ~ '^[A-Z0-9]{5}$'` y `company_name <> ''` (la validación de la API ya recorta y rechaza el vacío; el CHECK es la última defensa).
 - Índices funcionales `lower(country)` y `lower(city)` para los filtros de FR-001.
 - La búsqueda parcial por `company_name` (`ILIKE`) recorre la tabla; con 91 filas no necesita índice.
 

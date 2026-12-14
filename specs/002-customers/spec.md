@@ -73,7 +73,7 @@ Un usuario autorizado corrige o completa los datos de contacto de un cliente exi
 
 - Código de cliente con minúsculas (`alfki`): se normaliza a mayúsculas, de modo que `alfki` y `ALFKI` son el mismo cliente.
 - Intento de cambiar el código de un cliente existente: se rechaza; el código es inmutable.
-- Campos opcionales enviados vacíos o solo con espacios: se tratan como ausentes.
+- Campos opcionales enviados vacíos o solo con espacios: se tratan como ausentes. En un alta el campo queda sin valor; en una actualización el valor existente se borra. Un campo que no se envía en la actualización no se toca.
 - Paginación fuera de rango (tamaño de página cero, negativo o excesivo): se rechaza con un mensaje claro.
 - Un filtro sin coincidencias devuelve una lista vacía, no un error.
 - Base de datos o caché de listados no disponibles: sin base de datos el usuario recibe un mensaje de servicio no disponible y puede reintentar; sin caché los listados se siguen sirviendo, solo más lentos. En ningún caso se muestran trazas ni credenciales.

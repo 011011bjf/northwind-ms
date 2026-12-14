@@ -6,6 +6,16 @@ Guía para comprobar de punta a punta que la funcionalidad cumple la spec. Contr
 ## Requisitos previos
 
 - PostgreSQL en 192.168.254.10 con el esquema `customers` y el usuario `customers_svc` ya creados por un administrador. `customers_svc` solo tiene privilegios sobre ese esquema.
+  Un administrador lo prepara una sola vez, por ejemplo (la contraseña la define el administrador y nunca se guarda en git):
+
+  ```sql
+  CREATE SCHEMA customers;
+  CREATE USER customers_svc PASSWORD '<definida-por-el-administrador>';
+  GRANT USAGE, CREATE ON SCHEMA customers TO customers_svc;
+  ALTER ROLE customers_svc SET search_path = customers;
+  ```
+
+  No se otorga ningún privilegio sobre los demás esquemas (Principio II). Alembic crea las tablas y `alembic_version` dentro de `customers`.
 - Redis accesible en 192.168.254.135 (compartido con `catalog`; las claves llevan el prefijo `customers:`).
 - Docker en 192.168.254.50 para el despliegue; el puerto 8000 lo usa `catalog`, así que este servicio se publica en el 8001.
 - El archivo `northwind.sql` (no se versiona; se pasa por ruta, p. ej. `C:\Users\program\Downloads\northwind.sql`). No ejecutarlo directamente con `psql`: contiene `DROP TABLE` de todas las tablas de Northwind.
