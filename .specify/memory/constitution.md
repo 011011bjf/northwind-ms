@@ -1,6 +1,8 @@
 <!--
 Sync Impact Report (material temporal de revisión; retirar antes del commit)
-- Versión: 1.0.0 -> 1.1.0 (MINOR: se añade un servicio y se amplía materialmente la guía).
+- Versión: 1.1.0 -> 1.1.1 (PATCH: aclaración de redacción; la interfaz son cuatro páginas estáticas,
+  no una; ningún principio cambia). Antes: 1.0.0 -> 1.1.0 (MINOR: se añade un servicio y se amplía
+  materialmente la guía).
 - Principios modificados (sin renombrar):
   - I. Un servicio por responsabilidad: se añade `web` (sirve la interfaz estática y reenvía las
     llamadas del navegador a los demás servicios), con su límite: sin lógica ni datos de dominio.
@@ -74,8 +76,8 @@ mensaje o la respuesta; en `web`, el de las operaciones que reenvía a `catalog`
 - Redis (Redis Streams): 192.168.254.135.
 - Stack obligatorio: Python 3.12, FastAPI, pydantic-settings y pytest en todos los servicios;
   además SQLAlchemy 2 y Alembic en los que persisten datos.
-- Interfaz de usuario: una página estática (HTML, CSS y JavaScript sin dependencias y sin paso de
-  compilación) que sirve el propio `web`: sin CDN ni otras dependencias externas en tiempo de
+- Interfaz de usuario: páginas estáticas (cuatro: Catálogo, Clientes, Pedidos y Configuración; HTML,
+  CSS y JavaScript sin dependencias y sin paso de compilación) que sirve el propio `web`: sin CDN ni otras dependencias externas en tiempo de
   ejecución. No se admite un framework de JavaScript ni un paso de compilación sin una nueva
   enmienda a esta constitución.
 - Las direcciones de infraestructura MUST inyectarse por variables de entorno (Principio IV),
@@ -100,4 +102,4 @@ incompatible, MINOR para añadir principios o ampliar materialmente la guía, PA
 aclaraciones y correcciones de redacción. Todas las revisiones de cambios MUST verificar el
 cumplimiento; la complejidad adicional MUST justificarse.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-13 | **Last Amended**: 2026-12-14
+**Version**: 1.1.1 | **Ratified**: 2026-12-13 | **Last Amended**: 2026-12-14

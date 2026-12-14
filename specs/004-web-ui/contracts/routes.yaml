@@ -1,26 +1,45 @@
-# Interfaz de `web`: páginas, comprobación de estado y operaciones reenviadas a los servicios.
+# Interfaz de `web`: páginas, comprobación de estado, diagnóstico y operaciones reenviadas.
 # No es una API para otros servicios.
 #
 # Las rutas `/api/<servicio>/<ruta>` reenvían a la misma ruta del servicio (por ejemplo,
 # /api/catalog/products/3 -> GET {CATALOG_BASE_URL}/products/3). Solo se reenvían las operaciones
-# de esta lista; cualquier otra recibe 404 (ruta) o 405 (método) sin llegar al servicio.
-# Las escrituras (POST y PATCH) exigen `Content-Type: application/json`; `web` añade la clave de
-# escritura del servicio de destino y descarta las cabeceras `X-API-Key`, `Cookie` y
-# `Authorization` del navegador. Los patrones {id} son dígitos; {customer_id}, 5 caracteres
-# alfanuméricos.
+# de `proxy`; cualquier otra recibe 404 (ruta) o 405 (método) sin llegar al servicio.
+# Las escrituras (POST y PATCH) exigen `Content-Type: application/json` (si no, 415) y un cuerpo
+# de hasta MAX_BODY_BYTES (si no, 413); `web` añade la clave de escritura del servicio de destino
+# y descarta las cabeceras `X-API-Key`, `Cookie` y `Authorization` del navegador. Del navegador
+# solo se reenvían `Accept`, `Content-Type` e `If-Match`; de la respuesta se devuelven
+# `Content-Type`, `ETag` y `Location` (reescrita a /api/<servicio>/...), siempre con
+# `Cache-Control: no-store`.
+# Los patrones {id} son dígitos; {customer_id}, 5 caracteres alfanuméricos.
 version: 1
 service: web
 port: 8003
+
 pages:
-  - method: GET
-    path: /
-    summary: "La página (index.html)"
-  - method: GET
-    path: "/static/{path}"
-    summary: "Hoja de estilos y módulos de JavaScript propios"
+  - { method: GET, path: /,                summary: "Redirige a /catalog" }
+  - { method: GET, path: /catalog,         summary: "Página de Catálogo: productos, categorías y proveedores" }
+  - { method: GET, path: /customers,       summary: "Página de Clientes" }
+  - { method: GET, path: /orders,          summary: "Página de Pedidos" }
+  - { method: GET, path: /config,          summary: "Página de Configuración: diagnóstico y preferencias" }
+  - { method: GET, path: "/static/{path}", summary: "Hojas de estilo y módulos de JavaScript propios" }
+
+own:
   - method: GET
     path: /health
     summary: "Liveness; no depende de los servicios de datos"
+    response: { status: ok }
+  - method: GET
+    path: /api/diagnostics
+    summary: "Estado de los tres servicios, consultados en paralelo; nunca falla por un servicio caído"
+    response:
+      services:
+        - name: "catalog | customers | orders"
+          public_url: "string | null"
+          live: bool
+          ready: bool
+          latency_ms: "int | null"
+          checks: "{ database?: string, cache?: string }"
+
 proxy:
   catalog:
     - { method: GET,   path: /products }
@@ -41,6 +60,15 @@ proxy:
     - { method: POST,  path: /customers }
     - { method: PATCH, path: "/customers/{customer_id}" }
   orders:
-    - { method: GET,   path: /orders }
-    - { method: GET,   path: "/orders/{id}" }
-    - { method: POST,  path: /orders }
+    - { method: GET,  path: /orders }
+    - { method: GET,  path: "/orders/{id}" }
+    - { method: POST, path: /orders }
+
+# Errores propios de `web` (los de los servicios se devuelven tal cual).
+# Misma envoltura que los servicios: {"error": {"code", "message", "details"?}}
+errors:
+  - { status: 404, code: not_found,           when: "ruta no incluida en la lista" }
+  - { status: 405, code: method_not_allowed,  when: "método no incluido para esa ruta" }
+  - { status: 413, code: payload_too_large,   when: "cuerpo mayor que MAX_BODY_BYTES" }
+  - { status: 415, code: unsupported_media_type, when: "escritura sin Content-Type application/json" }
+  - { status: 503, code: service_unavailable, when: "el servicio no responde o excede el tiempo máximo; incluye el nombre del servicio en `error.service`, nunca su dirección" }

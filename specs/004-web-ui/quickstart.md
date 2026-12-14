@@ -1,92 +1,66 @@
-# Quickstart: validar el servicio `web`
+# Quickstart: Interfaz web de los servicios Northwind
 
-Guía para comprobar de punta a punta que la interfaz cumple la spec. Rutas y operaciones
-reenviadas en [contracts/routes.yaml](contracts/routes.yaml); formularios en [data-model.md](data-model.md).
+Guía para ejecutar y validar `web`. Contratos: [contracts/routes.yaml](contracts/routes.yaml).
+Modelo: [data-model.md](data-model.md).
 
-## Requisitos previos
+## Requisitos
 
-- `catalog` (192.168.254.50:8000), `customers` (:8001) y `orders` (:8002) desplegados y con sus datos cargados (77 productos, 91 clientes, 830 pedidos).
-- Docker en 192.168.254.50 para desplegar `web`; se publica en el puerto 8003.
-- Las claves de escritura de los tres servicios (cada uno define su `WRITE_API_KEY`; pueden ser distintas).
-- Un navegador de escritorio actual.
+- Python 3.12 y Node 20 o superior (solo para los tests de JavaScript; sin `npm install`).
+- Los servicios `catalog` (8000), `customers` (8001) y `orders` (8002) en marcha, o la prueba de
+  punta a punta, que los levanta en local.
 
-## Configuración (variables de entorno)
+## Configuración
 
-Se define en un archivo `.env` local o en el host de despliegue, nunca en git. El repositorio solo incluye `services/web/.env.example` con valores ficticios.
+Copiar `services/web/.env.example` a `.env` (no versionado) y completar. Variables obligatorias:
+`CATALOG_BASE_URL`, `CUSTOMERS_BASE_URL`, `ORDERS_BASE_URL` y las tres claves
+`*_WRITE_API_KEY`. Opcionales: `*_PUBLIC_URL`, `UPSTREAM_TIMEOUT_SECONDS`, `MAX_BODY_BYTES`.
+`web` no arranca si falta una obligatoria.
 
-| Variable | Descripción |
-|----------|-------------|
-| `CATALOG_BASE_URL` | Dirección de `catalog`. En un contenedor no puede ser `localhost`: usar la del host (`http://192.168.254.50:8000`) |
-| `CUSTOMERS_BASE_URL` | Dirección de `customers` (`http://192.168.254.50:8001`) |
-| `ORDERS_BASE_URL` | Dirección de `orders` (`http://192.168.254.50:8002`) |
-| `CATALOG_WRITE_API_KEY` | Clave de escritura de `catalog` |
-| `CUSTOMERS_WRITE_API_KEY` | Clave de escritura de `customers` |
-| `ORDERS_WRITE_API_KEY` | Clave de escritura de `orders` |
-| `UPSTREAM_TIMEOUT_SECONDS` | Plazo de cada llamada a un servicio (5 por defecto) |
+## Pruebas automáticas
 
-El servicio no arranca si falta alguna de las obligatorias.
-
-## 1. Tests
-
-```bash
+```text
 cd services/web
-pip install --require-hashes -r requirements-dev.txt
-pytest
+pytest                          # servidor, contratos y comprobaciones estáticas (cobertura ≥ 80 %)
+node --test tests/js            # lógica pura de JavaScript
 ruff check .
+cd ../..
+python tools/e2e/run_e2e.py     # los tres servicios reales + web, sin infraestructura externa
 ```
 
-Esperado: unitarios, integración y contrato en verde, con cobertura mínima del 80 %. Los tests no necesitan los otros servicios: sus respuestas se simulan y se validan contra sus contratos.
+## Ejecución local
 
-## 2. Prueba de punta a punta con los cuatro servicios reales
-
-```bash
-python tools/e2e/run_e2e.py
+```text
+cd services/web
+uvicorn app.main:create_app --factory --port 8003
 ```
 
-Levanta los cuatro servicios en local y ejerce el reenvío de `web` por HTTP (lectura, alta, edición con `If-Match`, caída de un servicio y ausencia de claves en lo entregado).
+Abrir `http://localhost:8003/` (redirige a Catálogo).
 
-## 3. Despliegue
+## Recorrido de validación manual
 
-```bash
-docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t web:latest services/web
-docker run -d --name web --env-file <ruta-del-env-en-el-host> -p 8003:8000 web:latest
-```
+1. **Navegación** (FR-001): desde cada una de las cuatro páginas, la barra lleva a las otras tres.
+2. **Consulta** (US1): en Catálogo filtrar por categoría, proveedor y estado, y abrir un producto
+   (muestra los nombres de su categoría y proveedor); en Clientes buscar por empresa, país y
+   ciudad; en Pedidos filtrar por cliente y fechas y abrir uno (empresa, productos, importes, total).
+3. **Alta y edición** (US2): crear una categoría, un proveedor y un producto que los use; editar su
+   precio; marcarlo como descontinuado; crear un cliente y editar su teléfono (el código no es
+   editable). Repetir un nombre de categoría o un código de cliente: aviso de repetido.
+4. **Concurrencia** (FR-010): abrir el mismo producto en dos pestañas, guardar en la primera y
+   luego en la segunda: la segunda avisa de que el dato cambió y no pisa el cambio.
+5. **Pedido** (US3): crear un pedido de cinco líneas; comprobar el total estimado, que un producto
+   descontinuado no se puede elegir, los errores junto a su línea y que el doble clic crea un solo
+   pedido.
+6. **Fallos** (FR-011, SC-006): detener `customers`. Clientes muestra el fallo con «Reintentar»;
+   Catálogo sigue funcionando; Configuración marca solo a `customers` con fallo en menos de 5 s.
+7. **Configuración** (US4): cambiar tamaño de página, formato de fecha y tema; recargar y recorrer
+   las otras páginas; borrar `localStorage` y comprobar los valores predeterminados.
+8. **Claves** (SC-005): con las herramientas del navegador (pestaña Red y Fuentes) comprobar que
+   ninguna respuesta, cabecera ni archivo contiene el valor de ninguna `*_WRITE_API_KEY`.
+9. **Texto, no código** (SC-008): crear un cliente con el nombre `<img src=x onerror=alert(1)>`;
+   se ve como texto en el listado y el detalle, y no se ejecuta nada.
 
-## 4. Escenarios de validación
+## Despliegue
 
-Sustituir `$BASE` por `http://192.168.254.50:8003`. Los de navegador se hacen abriendo `$BASE/` y los de `curl` se pueden automatizar.
-
-| # | Acción | Resultado esperado | Spec |
-|---|--------|--------------------|------|
-| 1 | `curl -i $BASE/health` | 200 `{"status":"ok"}`, sin depender de los servicios | FR-014 |
-| 2 | Abrir `$BASE/` | La página carga sin pedir usuario ni contraseña | FR-001 |
-| 3 | Productos: filtrar por categoría, proveedor y estado; paginar | Solo los que coinciden | FR-002 |
-| 4 | Abrir el detalle de un producto | Su categoría y su proveedor con nombre | FR-002 |
-| 5 | Clientes: buscar «futter» y filtrar por país | `ALFKI` aparece; el filtro funciona | FR-003 |
-| 6 | Pedidos: filtrar por cliente y por fechas | Listado con el nombre de la empresa | FR-004 |
-| 7 | Detalle del pedido 10248 | Empresa «Vins et alcools Chevalier», nombre de cada producto, importes y total 440,00 | FR-004 |
-| 8 | Crear una categoría y un proveedor, y luego un producto que los use | Aparece en el listado con su categoría y proveedor | FR-005 |
-| 9 | Editar el precio de un producto | El detalle muestra el precio nuevo | FR-005 |
-| 10 | Crear un producto con precio negativo o nombre vacío | Error junto al campo; lo escrito se conserva | FR-007, SC-004 |
-| 11 | Crear una categoría con un nombre existente | Aviso de nombre repetido | FR-005 |
-| 12 | Crear un cliente con un código existente | Aviso de código repetido; el existente no cambia | FR-005 |
-| 13 | Editar un cliente | El código aparece sin posibilidad de edición; el resto se guarda | FR-005 |
-| 14 | Abrir la misma edición en dos pestañas y guardar en ambas | La segunda avisa de que el dato cambió y no lo pisa | FR-008, SC-007 |
-| 15 | Nuevo pedido: elegir cliente y añadir tres productos activos | Precio vigente de cada uno y total estimado antes de enviar | FR-006 |
-| 16 | Intentar añadir un producto descontinuado (por ejemplo, el 5) | No se puede elegir | FR-006 |
-| 17 | Enviar el pedido | Se crea y se muestra con número, líneas y total definitivo | FR-006 |
-| 18 | Enviar con cantidad 0 o sin líneas | Error junto a la línea o el campo; lo escrito se conserva | FR-007 |
-| 19 | Pulsar «Crear pedido» varias veces seguidas | El botón se deshabilita y se crea un solo pedido | FR-006 |
-| 20 | Detener `customers` y abrir Clientes y Pedidos | Mensaje claro con «reintentar» en menos de 5 s; Productos sigue funcionando | FR-009, SC-006 |
-| 21 | Crear un cliente con el nombre `<b>x</b><img src=x>` | Se muestra el texto literal, no se interpreta como etiquetas | FR-013, SC-008 |
-| 22 | `curl -i -X POST $BASE/api/catalog/products -H 'Content-Type: text/plain' -d x` | 415; no llega a `catalog` | FR-011 |
-| 23 | `curl -i -X DELETE $BASE/api/catalog/products/1` y `curl -i $BASE/api/catalog/docs` | 405 y 404; no llegan a `catalog` | FR-011 |
-| 24 | Inspeccionar con las herramientas del navegador el HTML, los archivos, las respuestas y las cabeceras | Ninguna clave de escritura; cabecera `Content-Security-Policy` presente | FR-010, SC-005 |
-
-## 5. Comprobación de humo tras un despliegue
-
-```bash
-python tools/smoke_deployed.py --catalog http://<host>:8000 --customers http://<host>:8001 --orders http://<host>:8002 --web http://<host>:8003
-```
-
-Solo lecturas: no crea ni modifica nada.
+Ver `docs/despliegue.md` (se amplía con `web`): `docker run -d --name web --env-file <env-web>
+-p 8003:8000 web:latest`, después de `catalog`, `customers` y `orders`. Comprobación:
+`GET http://<host>:8003/health` y la página de Configuración.

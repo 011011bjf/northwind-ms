@@ -1,9 +1,7 @@
-# Specification Quality Checklist: Interfaz web sencilla (CRUD)
+# Specification Quality Checklist: Interfaz web de los servicios Northwind
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-
 **Created**: 2026-12-14
-
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -33,6 +31,4 @@
 
 ## Notes
 
-- 16/16. Versión simplificada el 2026-12-14: sin login, sin registro y sin cambios en los servicios, por indicación del proyecto (CRUD interno de pruebas).
-- Sin marcadores de aclaración: la ausencia de borrado y de edición de pedidos se deriva de lo que ofrecen los servicios hoy y queda en Edge Cases y Assumptions.
-- Dependencias: `catalog`, `customers` y `orders` ya desplegados; constitución v1.1.0.
+- La constitución v1.1.0 dice «una página estática»; el spec plantea cuatro páginas estáticas. Aclarar esa frase (enmienda menor) antes o durante `/speckit-plan`.

@@ -1,101 +1,61 @@
-# Data Model: Interfaz web sencilla (CRUD)
+# Data Model: Interfaz web de los servicios Northwind
 
-`web` **no persiste datos de dominio, no usa base de datos y no guarda estado** (Principio II,
-FR-014 de la spec de arquitectura). Este documento recoge (1) la configuración del servidor y (2)
-los formularios de la página, cuyas restricciones repiten las de los servicios para avisar antes de
-enviar. La fuente de verdad de cada límite sigue siendo el servicio dueño del dato: lo que la página
-acepte y el servicio rechace se muestra junto al campo, y un test de contrato detecta las derivas.
+`web` no tiene base de datos ni esquema. Los datos de dominio los poseen sus servicios (ver
+`specs/001-product-catalog/data-model.md`, `002-customers` y `003-orders`); aquí solo se describen
+las estructuras propias de `web` y lo que la página guarda en el navegador.
 
-## 1. Configuración (`Settings`)
+## Configuración del servidor (`Settings`)
 
-| Campo | Tipo | Reglas |
-|-------|------|--------|
-| catalog_base_url | URL http(s) | obligatoria; sin barra final |
-| customers_base_url | URL http(s) | obligatoria; sin barra final |
-| orders_base_url | URL http(s) | obligatoria; sin barra final |
-| catalog_write_api_key | secreto | obligatoria, no vacía; solo se envía a `catalog`, solo en `POST` y `PATCH` |
-| customers_write_api_key | secreto | obligatoria, no vacía; solo se envía a `customers` |
-| orders_write_api_key | secreto | obligatoria, no vacía; solo se envía a `orders` |
-| upstream_timeout_seconds | número | mayor que 0; por defecto 5; plazo de cada llamada a un servicio |
+| Campo | Tipo | Obligatorio | Notas |
+|---|---|---|---|
+| `catalog_base_url`, `customers_base_url`, `orders_base_url` | URL http(s), sin barra final | sí | Direcciones internas; nunca se devuelven al navegador |
+| `catalog_write_api_key`, `customers_write_api_key`, `orders_write_api_key` | `SecretStr`, no vacío | sí | Solo se envían al servicio correspondiente en POST y PATCH |
+| `catalog_public_url`, `customers_public_url`, `orders_public_url` | URL | no | Dirección que muestra Configuración; ausente → «no configurada» |
+| `upstream_timeout_seconds` | float > 0 | no (2) | Tope por llamada a un servicio |
+| `max_body_bytes` | int > 0 | no (262144) | Tope del cuerpo de una escritura (413 si se excede) |
 
-El servicio no arranca si falta una variable obligatoria o si una regla no se cumple. Las claves no
-aparecen en `repr`, en los registros ni en ninguna respuesta.
+Validación: `web` no arranca si falta una variable obligatoria o una URL no es válida.
 
-## 2. Formularios de la página
+## Estado de servicio (respuesta de `/api/diagnostics`; no se guarda)
 
-Los textos se recortan; un texto opcional vacío se envía vacío (los servicios lo guardan sin valor).
-En las ediciones, el formulario conserva el `ETag` del recurso para enviarlo como `If-Match`.
+| Campo | Tipo | Significado |
+|---|---|---|
+| `name` | `catalog` \| `customers` \| `orders` | Servicio consultado |
+| `public_url` | string \| null | Dirección pública configurada |
+| `live` | bool | `GET /health` respondió 200 dentro del tiempo máximo |
+| `ready` | bool | `GET /health/ready` respondió 200 |
+| `latency_ms` | int \| null | Tiempo de `/health`; null si no respondió |
+| `checks` | `{database?: string, cache?: string}` | Lo que informa `ready` (`ok`, `degraded`) |
 
-### ProductForm (catalog)
+Reglas: `ready` no puede ser `true` si `live` es `false`; un servicio caído devuelve `live=false`,
+`ready=false`, `latency_ms=null` y no afecta a los otros.
 
-| Campo | Reglas |
-|-------|--------|
-| product_name | obligatorio, 1 a 40 caracteres |
-| supplier_id | obligatorio; se elige de la lista de proveedores (1 a 32 767) |
-| category_id | obligatorio; se elige de la lista de categorías (1 a 32 767) |
-| quantity_per_unit | opcional, hasta 20 caracteres |
-| unit_price | de 0 a 99 999 999,99, dos decimales; 0 por defecto |
-| units_in_stock | de 0 a 32 767; 0 por defecto |
-| units_on_order | de 0 a 32 767; 0 por defecto |
-| reorder_level | de 0 a 32 767; 0 por defecto |
-| discontinued | casilla; falso por defecto |
+## Preferencias (`localStorage`, clave `northwind.prefs`)
 
-### CategoryForm (catalog)
+| Campo | Valores permitidos | Predeterminado |
+|---|---|---|
+| `pageSize` | 10, 20, 50, 100 | 20 |
+| `dateFormat` | `dd/mm/aaaa`, `aaaa-mm-dd`, `largo` | `dd/mm/aaaa` |
+| `theme` | `claro`, `oscuro` | `claro` |
 
-| Campo | Reglas |
-|-------|--------|
-| category_name | obligatorio, 1 a 15 caracteres; único (un duplicado lo detecta el servicio, 409) |
-| description | opcional |
+Reglas: cada campo se valida por separado al leer; un campo inválido toma su predeterminado sin
+descartar los demás; si `localStorage` no está disponible se usan los predeterminados y se avisa.
 
-### SupplierForm (catalog)
+## Pedido en preparación (solo en memoria de la página)
 
-| Campo | Reglas |
-|-------|--------|
-| company_name | obligatorio, 1 a 40 caracteres |
-| contact_name | opcional, hasta 30 |
-| contact_title | opcional, hasta 30 |
-| address | opcional, hasta 60 |
-| city | opcional, hasta 15 |
-| region | opcional, hasta 15 |
-| postal_code | opcional, hasta 10 |
-| country | opcional, hasta 15 |
-| phone | opcional, hasta 24 |
+| Campo | Regla |
+|---|---|
+| `customer_id` | Obligatorio; elegido de la lista de clientes |
+| `lines[]` | De 1 a 100; sin productos repetidos; solo productos activos |
+| `lines[].product_id` | Producto elegido; su precio vigente se muestra |
+| `lines[].quantity` | Entero ≥ 1 |
+| `lines[].discount` | Entre 0 y 1 (en la página, 0–100 %), opcional |
+| campos de envío (`ship_*`, `required_date`, `freight`) | Opcionales, con los límites de longitud de `orders` |
+| `submitting` | Indicador de envío en curso; mientras es verdadero el botón está deshabilitado |
 
-### CustomerForm (customers)
+Total estimado = Σ (precio × cantidad × (1 − descuento)), en céntimos enteros, solo orientativo.
 
-| Campo | Reglas |
-|-------|--------|
-| customer_id | solo al crear: 5 caracteres alfanuméricos ASCII, el servicio lo guarda en mayúsculas; en edición se muestra y no se puede cambiar |
-| company_name | obligatorio, 1 a 40 caracteres |
-| contact_name | opcional, hasta 30 |
-| contact_title | opcional, hasta 30 |
-| address | opcional, hasta 60 |
-| city | opcional, hasta 15 |
-| region | opcional, hasta 15 |
-| postal_code | opcional, hasta 10 |
-| country | opcional, hasta 15 |
-| phone | opcional, hasta 24 |
+## Estado de edición (solo en memoria de la página)
 
-### OrderForm (orders; pedido en preparación, solo existe en la página)
-
-| Campo | Reglas |
-|-------|--------|
-| customer_id | obligatorio; se elige de la lista de clientes (5 caracteres alfanuméricos ASCII) |
-| lines | de 1 a 100 líneas; sin productos repetidos |
-| lines[].product_id | de 1 a 32 767; producto activo que existe en el momento de añadirlo |
-| lines[].quantity | entero de 1 a 32 767 |
-| lines[].discount | de 0 a 1, como máximo dos decimales; 0 por defecto |
-| required_date | opcional; no anterior a hoy |
-| freight | de 0 a 99 999 999,99, dos decimales; 0 por defecto |
-| ship_name | opcional, hasta 40 caracteres |
-| ship_address | opcional, hasta 60 caracteres |
-| ship_city | opcional, hasta 15 caracteres |
-| ship_region | opcional, hasta 15 caracteres |
-| ship_postal_code | opcional, hasta 10 caracteres |
-| ship_country | opcional, hasta 15 caracteres |
-
-## Reglas de ciclo de vida
-
-- `web` no crea, modifica ni borra datos por sí mismo: cada alta o edición es una llamada reenviada al servicio dueño del dato. Si el servicio rechaza o no responde, no queda nada guardado y el formulario conserva lo escrito.
-- No hay borrado desde la interfaz (los servicios no lo ofrecen): los productos se retiran marcándolos como descontinuados y los pedidos no se modifican.
-- Todo el estado (listas cargadas, pedido en preparación) vive en la página y se pierde al recargarla; no hay nada que reconstruir en el servidor tras un reinicio.
+`{recurso, id, etag, valores}`: el `etag` es el de la última lectura; se envía como `If-Match`. Tras
+un 412 se conserva `valores` y se ofrece recargar para obtener el `etag` nuevo.

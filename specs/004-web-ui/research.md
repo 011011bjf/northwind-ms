@@ -1,67 +1,65 @@
-# Research: Interfaz web sencilla (CRUD)
+# Research: Interfaz web de los servicios Northwind
 
-No quedan `NEEDS CLARIFICATION`. Se reutilizan las convenciones de los otros servicios
-(configuración por entorno, imagen fijada por digest, archivos de bloqueo con hashes, `ruff`,
-cobertura mínima del 80 %, cliente HTTP sin redirecciones ni proxies del entorno).
+Decisiones de la Fase 0. No quedan puntos «NEEDS CLARIFICATION».
 
-## 1. Por qué `web` no puede ser solo un archivo HTML
+## 1. Un servidor delgado que reenvía, no CORS ni llamadas directas
+- **Decision**: `web` sirve las páginas y reenvía `/api/<servicio>/<ruta>` a la misma ruta del servicio.
+- **Rationale**: los servicios no admiten otros orígenes y sus escrituras exigen `X-API-Key`, que no puede viajar al navegador (Principio IV). Reenviar resuelve ambas cosas sin tocar los servicios (FR-016).
+- **Alternatives**: abrir CORS en los servicios (los modifica y deja la clave en el navegador); una pasarela externa (otro componente que desplegar).
 
-- **Decision**: `web` es un servidor delgado que sirve la página estática y reenvía las llamadas a los servicios.
-- **Rationale**: una página estática que llamara directamente a los servicios chocaría con dos hechos comprobados: (1) ninguno de los tres admite llamadas desde otro origen (sin CORS: una petición `OPTIONS` con `Origin` recibe 405 y ninguna respuesta lleva cabeceras `Access-Control-*`), y están en tres puertos distintos; (2) `POST` y `PATCH` exigen la cabecera `X-API-Key`, y sin login esa clave tendría que ir en el HTML o en el JavaScript, visible para cualquiera. Servir la página desde el mismo origen que el reenvío resuelve ambas cosas **sin tocar los servicios**, que es la restricción del proyecto.
-- **Alternatives**: añadir CORS a los tres servicios (descartado: pide cambiar los servicios y la clave seguiría en la página); abrir el HTML con `file://` (el origen es `null` y se bloquea igual); un proxy inverso genérico como nginx (otra tecnología y otro tipo de pruebas fuera del stack Python; el reenvío aquí es una docena de reglas).
+## 2. Lista cerrada de operaciones
+- **Decision**: una tabla `(servicio, método, patrón de ruta)` con patrones estrictos (`{id}` solo dígitos; `{customer_id}` 5 alfanuméricos). Ruta no listada → 404; método no listado en una ruta conocida → 405; ninguna llega al servicio. `/health` y `/health/ready` de los servicios **no** se reenvían: los usa solo el diagnóstico propio.
+- **Rationale**: FR-015. Una lista cerrada es más fácil de revisar y de probar que una lista de bloqueo.
+- **Alternatives**: reenviar todo salvo lo peligroso (frágil: un `DELETE` nuevo en un servicio quedaría expuesto).
 
-## 2. El reenvío (`proxy.py`)
+## 3. Cabeceras
+- **Decision**: al servicio solo se envían `Accept`, `Content-Type` (escrituras, obligatorio `application/json`, si no 415) e `If-Match`. Se descartan `X-API-Key`, `Cookie`, `Authorization` y el resto. La clave del servicio se añade solo en POST y PATCH. De la respuesta se devuelven `Content-Type`, `ETag` y `Cache-Control: no-store`; `Location` se reescribe a `/api/<servicio>/…`.
+- **Rationale**: FR-014; `If-Match`/`ETag` son el mecanismo de concurrencia de los servicios (FR-010 del spec).
 
-- **Decision**: rutas `/api/<servicio>/<ruta>` con `<servicio>` en `catalog`, `customers` y `orders`. Solo se reenvía una **lista cerrada de 19 operaciones** (método y patrón de ruta, con identificadores validados): consultar, crear y editar los recursos que usa la interfaz; cualquier otra combinación recibe 404 o 405 con el sobre de error de los servicios, sin llegar a ellos. Reglas:
-  - Métodos: `GET`, `POST` y `PATCH`. Sin `DELETE` ni `PUT` (los servicios no los ofrecen).
-  - Cabeceras de la petición que se reenvían: `Content-Type`, `If-Match` y `Accept`. Todo lo demás se descarta, incluido cualquier `X-API-Key`, `Cookie` o `Authorization` que llegue del navegador.
-  - En `POST` y `PATCH`, `web` añade la clave de escritura **del servicio de destino** (`CATALOG_WRITE_API_KEY`, `CUSTOMERS_WRITE_API_KEY`, `ORDERS_WRITE_API_KEY`: cada servicio define la suya y pueden diferir). Las lecturas no llevan clave.
-  - Las escrituras exigen `Content-Type: application/json` (si no, 415) y un cuerpo de hasta 256 KB (si no, 413). Si la petición trae `Origin` y no coincide con el `Host` de `web`, 403.
-  - Cabeceras de la respuesta que se devuelven: `Content-Type`, `ETag`, `Location` y `Retry-After`; además `Cache-Control: no-store`. El estado y el cuerpo se devuelven tal cual (incluidos los errores 404, 409, 412, 422 y 428 de los servicios).
-  - Plazo `UPSTREAM_TIMEOUT_SECONDS` (5 s por defecto), sin reintentos, sin redirecciones, sin proxies del entorno. Si el servicio no responde (conexión, plazo agotado), la respuesta es 503 con `{"error": {"code": "service_unavailable", "message": "El servicio de <nombre> no responde. Inténtelo de nuevo en unos segundos."}}` y `Retry-After: 5`. Un 401 de un servicio (clave de `web` mal configurada) se convierte en 502 con un mensaje genérico, sin mencionar la clave.
-  - Los registros contienen método, ruta, estado y duración; nunca cuerpos, cabeceras ni claves.
-- **Rationale**: una lista cerrada impide que `web` sea un proxy abierto que cualquiera use para llegar a rutas no previstas (por ejemplo, `/docs` de un servicio o sus `/health`); descartar cabeceras impide que el navegador inyecte una clave propia o que una cookie viaje a los servicios; exigir JSON y comprobar el `Origin` frena el envío de peticiones desde otros sitios sin necesidad de sesiones ni tokens.
+## 4. Claves y configuración
+- **Decision**: variables obligatorias `CATALOG_BASE_URL`, `CUSTOMERS_BASE_URL`, `ORDERS_BASE_URL`, `CATALOG_WRITE_API_KEY`, `CUSTOMERS_WRITE_API_KEY`, `ORDERS_WRITE_API_KEY` (`SecretStr`); opcionales `UPSTREAM_TIMEOUT_SECONDS` (2 por defecto), `MAX_BODY_BYTES` (262144) y `<SERVICIO>_PUBLIC_URL` (dirección que se muestra en Configuración).
+- **Rationale**: una clave por servicio, porque cada servicio tiene la suya; `web` falla al arrancar si falta alguna (Principio III). Con `<SERVICIO>_PUBLIC_URL` ausente, Configuración muestra «no configurada»: así la dirección interna nunca se filtra por defecto.
+- **Alternatives**: una sola clave compartida (obliga a que los tres servicios compartan secreto).
 
-## 3. La página: JavaScript sin dependencias ni compilación
+## 5. Diagnóstico
+- **Decision**: `GET /api/diagnostics` llama en paralelo a `/health` y `/health/ready` de cada servicio con el tiempo máximo configurado y devuelve, por servicio, `name`, `public_url`, `live`, `ready`, `latency_ms` y `checks` (los campos `database` y `cache` que informa `ready`). Un fallo de un servicio no afecta a los demás; el peor caso total es el tiempo máximo (2 s), por debajo de los 5 s de SC-006/SC-009.
+- **Rationale**: FR-012. La respuesta no incluye la URL interna ni el detalle de errores.
+- **Alternatives**: que el navegador consulte cada servicio (imposible por origen).
 
-- **Decision**: una sola página (`index.html`) con módulos ES nativos (`<script type="module">`), navegación por el fragmento de la dirección (`#/products`, `#/products/3`, `#/products/3/edit`, …) y una vista por recurso. El DOM se construye con `createElement` y `textContent`; **nunca** `innerHTML` con datos recibidos (FR-013, SC-008): como cualquiera puede escribir datos, un nombre con etiquetas no debe ejecutarse. Sin estilos ni scripts en línea ni recursos externos, lo que permite una `Content-Security-Policy` estricta (`default-src 'self'`; `script-src 'self'`; `style-src 'self'`; `connect-src 'self'`; `frame-ancestors 'none'`; `base-uri 'none'`; `form-action 'self'`), además de `X-Content-Type-Options: nosniff` y `Referrer-Policy: same-origin`.
-- **Rationale**: es lo más simple que cumple la constitución (sin framework ni compilación) y deja una superficie pequeña. Los módulos nativos se sirven tal cual desde `web`.
-- **Alternatives**: plantillas Jinja2 y HTMX (descartadas: más piezas para un CRUD sencillo); un framework de JavaScript (prohibido sin enmienda).
+## 6. Sin límite de tasa ni autenticación
+- **Decision**: no se añade limitación de tasa ni login; sí un tope de tamaño de cuerpo, tiempo máximo por llamada y no reintentar escrituras.
+- **Rationale**: es una herramienta interna de pruebas sobre red de confianza (Assumptions del spec). Se documenta como riesgo aceptado.
 
-## 4. Formularios, validación y concurrencia
+## 7. Páginas estáticas y seguridad del navegador
+- **Decision**: cuatro HTML en `static/pages/` servidos en `/catalog`, `/customers`, `/orders` y `/config` (`/` redirige a `/catalog`); módulos ES por página y módulos comunes. Todo texto de los servicios entra por `textContent` (un `el()` común); nunca `innerHTML`. Cabeceras: `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. Ningún script ni estilo en línea (el tema se aplica con un `theme.js` externo cargado en `<head>`).
+- **Rationale**: FR-017, SC-008; la CSP es la segunda barrera si algún día se cuela un `innerHTML`. Un test sobre los archivos entregados prohíbe `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval`, scripts en línea y URL `http(s)://` externas.
+- **Alternatives**: plantillas en servidor con autoescape (más lógica en `web`, contradice «página estática»); un framework de JS (prohibido por la constitución).
 
-- **Decision**: un constructor de formularios (`forms.js`) crea cada formulario a partir de una descripción de sus campos con las restricciones HTML5 de [data-model.md](data-model.md) (`required`, `maxlength`, `min`, `max`, `step`, `pattern`), que son las mismas que aplican los servicios. Los errores `422` de un servicio se muestran junto al campo (`details[].field`), sin perder lo escrito; los textos genéricos que los servicios devuelven en inglés se muestran tal cual (spec, Assumptions). Un `409` (nombre de categoría o código de cliente repetido) se muestra en el campo. En la edición, la página guarda el `ETag` recibido al cargar el recurso y lo envía como `If-Match`; un `412` muestra «este dato cambió mientras lo editabas» con un botón para recargar el valor vigente, nunca reintenta solo. El código de un cliente existente se muestra sin posibilidad de edición.
-- **Rationale**: aprovecha el control de versión y las validaciones que ya tienen los servicios sin duplicar lógica de negocio en `web`.
+## 8. Resolución de nombres en el navegador
+- **Decision**: el detalle de producto ya trae categoría y proveedor (`ProductDetail`). Para pedidos, la página pide el cliente (`GET /customers/{id}`) y los productos distintos de las líneas (`GET /products/{id}`), con un máximo de 6 llamadas simultáneas y una caché en memoria por carga de página. En el listado de pedidos se resuelven solo los clientes distintos de la página. Si una consulta falla, se muestra el código en su lugar (edge case del spec).
+- **Rationale**: no se puede ampliar `orders` (FR-016). Un pedido tiene como mucho 100 líneas, y el tamaño de página máximo es 100.
+- **Alternatives**: `GET /products?limit=100` paginando todo el catálogo (77 productos hoy, pero crece sin cota); agregar en `web` (lógica de dominio en `web`, contra el Principio I).
 
-## 5. Relaciones y nombres
+## 9. Concurrencia optimista
+- **Decision**: al abrir un formulario de edición se guarda el `ETag` de la respuesta de detalle; el `PATCH` lo envía en `If-Match`. Un 412 (`version_mismatch`) muestra «el dato cambió», conserva lo escrito y ofrece recargar.
+- **Rationale**: es lo que ya implementan los servicios; FR-010 y SC-007.
 
-- **Decision**: al abrir una sección, la página carga las listas que necesita (hasta 20 páginas de 100 elementos por tipo) y las guarda en memoria **mientras la página está abierta**, con recarga tras crear o editar ese tipo de dato: clientes y productos para mostrar nombres en los pedidos, categorías y proveedores para los selectores del producto, productos activos para el selector del pedido. Los **precios nunca salen de estas listas**: al añadir una línea a un pedido se consulta ese producto en ese momento (`GET /api/catalog/products/{id}`), que da el precio y el estado vigentes. Si una lista no se puede cargar, se muestran los códigos con «nombre no disponible».
-- **Rationale**: los servicios no tienen consulta por lote, así que evitar una llamada por fila exige cargar listas; con 91 clientes y 77 productos son una o dos llamadas por tipo.
-- **Limitación**: más de 2 000 elementos de un tipo no se cargarían completos.
+## 10. Pedidos: envío único y fallo ambiguo
+- **Decision**: la página guarda un indicador «envío en curso» y deshabilita el botón; no hay clave de idempotencia en `orders`, así que `web` no reintenta nunca un POST. Un 503 de `orders` por una dependencia caída garantiza que no se creó nada; si la respuesta no llega (corte o tiempo agotado en `web`), el mensaje pide comprobar el listado antes de reenviar.
+- **Rationale**: FR-008; evita duplicados sin cambiar `orders`. Riesgo residual documentado: tiempo agotado tras haber creado el pedido.
 
-## 6. Crear un pedido
+## 11. Total estimado
+- **Decision**: la página multiplica precio vigente × cantidad × (1 − descuento) con aritmética en céntimos (enteros) y lo marca «estimado»; el total definitivo es el que devuelve `orders` (que fija el precio en el servidor).
+- **Rationale**: FR-008; evita errores de coma flotante; la fuente de verdad es el servicio.
 
-- **Decision**: el pedido en preparación vive solo en la página (cliente, líneas, cantidades, descuentos, destino). Al añadir una línea se consulta el producto y se rechaza si está descontinuado o ya está en el pedido. El total mostrado antes de enviar es una **estimación** calculada con aritmética de enteros en céntimos y redondeo half-up (la misma fórmula que `orders`); al confirmar, el precio **lo fija `orders`** y la pantalla muestra el pedido tal como quedó, avisando si difiere. Mientras un envío está en curso, el botón queda deshabilitado y el estado de «enviando» impide un segundo envío. Si el envío falla (503, plazo agotado), el borrador se conserva y se puede reintentar.
-- **Limitación**: `orders` no tiene idempotencia; recargar la página justo tras un envío correcto pierde el borrador y no reenvía nada, pero dos pestañas distintas pueden crear dos pedidos. Se acepta en una herramienta interna sin usuarios.
-- **Alternatives**: un token de envío único en el servidor (estado y complejidad que el proyecto no necesita).
+## 12. Preferencias
+- **Decision**: clave `northwind.prefs` en `localStorage` con `{pageSize, dateFormat, theme}`. Valores permitidos: tamaño 10, 20, 50 o 100 (por defecto 20); formato `dd/mm/aaaa`, `aaaa-mm-dd` o `largo` (por defecto `dd/mm/aaaa`); tema `claro` u `oscuro` (por defecto `claro`). Se validan al leer; un valor inválido, o `localStorage` no disponible, usa el predeterminado. Un evento `storage` aplica el cambio en otras pestañas abiertas.
+- **Rationale**: FR-013, SC-010. El tope 100 coincide con el máximo de `limit` de los servicios.
 
-## 7. Postura de seguridad (decisión del proyecto)
+## 13. Pruebas
+- **Decision**: pytest para el servidor (cobertura mínima 80 %); `node --test` (integrado, sin dependencias) para la lógica pura de JavaScript; contratos contra `specs/001-…/contracts/openapi.yaml`, `002-…` y `003-…` (cada operación de la lista cerrada existe y su cuerpo de ejemplo valida); prueba de punta a punta que levanta los tres servicios reales y `web` (`tools/e2e`).
+- **Rationale**: Principio V y la convención del repositorio. Un navegador automatizado (Playwright) añadiría una dependencia pesada; la lógica de UI se mantiene en módulos puros para poder probarla sin navegador, y el recorrido de pantallas se valida con los pasos manuales de `quickstart.md`.
+- **Alternatives**: Playwright en CI (más fiel, pero dependencias de navegador y mantenimiento desproporcionados para una herramienta interna).
 
-- **Decision**: sin login, sesiones ni CSRF con tokens. Quien llegue a la dirección de `web` puede leer y escribir todo. Se mantienen las medidas baratas que sí tienen sentido: las claves no salen del servidor ni de los registros; lista cerrada de operaciones; descarte de cabeceras del navegador; escrituras solo en JSON y con comprobación de `Origin`; CSP estricta; datos mostrados como texto; límite de tamaño de cuerpo.
-- **Riesgos aceptados**: sin TLS, todo viaja en claro; no hay auditoría de quién cambia qué; no hay límite de peticiones; cualquiera en la red puede modificar datos. Son decisiones pendientes comunes a los demás servicios y se asumen por tratarse de un CRUD interno de pruebas.
-
-## 8. Pruebas
-
-- **Decision**: (1) unitarias e integración del servidor con `TestClient` y servicios simulados (`httpx.MockTransport`): lista cerrada de operaciones, inyección de la clave correcta por servicio, descarte de cabeceras, JSON y `Origin`, errores 503 y 502, límite de tamaño, estáticos y cabeceras de seguridad, `/health`. (2) de contrato: las operaciones reenviadas existen en los `openapi.yaml` de los tres servicios (método y ruta) y las respuestas simuladas validan contra sus esquemas; las rutas de la app coinciden con `contracts/routes.yaml`. (3) de archivos estáticos: la página referencia archivos que existen, no hay scripts ni estilos en línea ni direcciones externas, ningún módulo usa `innerHTML`, y toda ruta `/api/…` que usa el JavaScript está en la lista permitida. (4) de ausencia de secretos: ninguna clave aparece en respuestas, archivos estáticos ni registros. (5) de punta a punta: `tools/e2e/run_e2e.py` arranca `web` como cuarto proceso y ejerce el reenvío con los servicios reales (lectura, creación, edición con `If-Match`, caída de un servicio, claves ausentes en lo entregado). (6) el comportamiento visual (formularios, navegación, errores junto al campo) se valida con el quickstart.
-- **Limitación honesta**: no se añade un navegador automatizado; la lógica de JavaScript (por ejemplo, la estimación del total) no tiene pruebas automáticas y se mantiene pequeña, con el resultado definitivo siempre calculado por `orders`.
-
-## 9. Despliegue y herramientas
-
-- **Decision**: imagen `python:3.12-slim` fijada por digest, dependencias desde `requirements.txt` con `--require-hashes`, usuario sin privilegios, `HEALTHCHECK` sobre `/health`, `docker run --env-file … -p 8003:8000`. `tools/update_locks.py` y el CI incorporan `web`; `tools/check_shared_modules.py` vigila el `Dockerfile` y el `.dockerignore` y excluye los módulos que `web` no tiene. `tools/smoke_deployed.py` gana una comprobación de `web` (solo lecturas). La guía `docs/despliegue.md` y los README se actualizan.
-
-## 10. Riesgos y decisiones pendientes
-
-- **TLS y autenticación**: sin ellos, no exponer `web` fuera de una red interna de confianza.
-- **Una instancia o varias**: `web` no guarda estado, así que puede escalar sin problema; la única limitación (envío doble de pedidos desde dos pestañas) está en `orders`.
-- **Sin borrado**: un CRUD completo exigiría `DELETE` en los servicios, fuera del alcance.
-- **JavaScript sin pruebas automáticas**: asumido y acotado (apartado 8).
+## 14. Despliegue
+- **Decision**: misma imagen base fijada por digest, usuario sin privilegios, `HEALTHCHECK` sobre `/health`, publicado en 8003. `web` se despliega el último (depende de los tres en tiempo de uso, pero arranca sin ellos: su `/health` no los consulta).
