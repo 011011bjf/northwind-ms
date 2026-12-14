@@ -1,0 +1,245 @@
+openapi: 3.1.0
+info:
+  title: Orders Service
+  version: 1.0.0
+  description: >
+    Pedidos de Northwind con sus líneas. Lecturas abiertas; POST requiere la cabecera X-API-Key.
+    Al crear un pedido, el servicio valida el cliente contra el servicio de clientes y los productos
+    contra el catálogo, y copia el precio vigente de cada producto. Los pedidos no se modifican.
+paths:
+  /health:
+    get:
+      summary: Estado del servicio
+      responses:
+        "200":
+          description: Servicio operativo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /health/ready:
+    get:
+      summary: Disponibilidad (comprueba la base de datos; Redis solo se informa)
+      responses:
+        "200":
+          description: Base de datos disponible; `cache` indica ok o degraded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ready" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /orders:
+    get:
+      summary: Listar pedidos (paginado, ordenado por número ascendente, cacheado)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - name: customer_id
+          in: query
+          description: Código del cliente; se normaliza a mayúsculas
+          schema: { type: string, pattern: "^[A-Za-z0-9]{5}$" }
+        - name: date_from
+          in: query
+          description: Fecha de pedido mínima, inclusive
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          description: Fecha de pedido máxima, inclusive; no puede ser anterior a date_from
+          schema: { type: string, format: date }
+      responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "200":
+          description: Página de pedidos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      summary: Crear pedido
+      description: >
+        Valida el cliente y los productos con los otros servicios y guarda la cabecera y las líneas
+        en una sola transacción. Si el servicio de clientes o el de catálogo no responden, la
+        respuesta es 503 (dependency_unavailable) y no se guarda nada.
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderCreate" }
+      responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "201":
+          description: Pedido creado
+          headers:
+            Location: { schema: { type: string }, description: Ruta del pedido creado }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orders/{order_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Número del pedido. Un número mayor que el máximo representable se trata como inexistente (404).
+        schema: { type: integer, minimum: 1 }
+    get:
+      summary: Consultar pedido con sus líneas y su total
+      responses:
+        "500": { $ref: "#/components/responses/InternalError" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+        "200":
+          description: Pedido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  parameters:
+    Limit:
+      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Offset:
+      { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+  responses:
+    ServiceUnavailable:
+      description: >
+        La base de datos no responde (code database_unavailable) o, solo al crear un pedido, el
+        servicio de clientes o el de catálogo no responden (code dependency_unavailable). Mensaje
+        genérico, sin detalles internos ni direcciones; incluye la cabecera Retry-After.
+      headers:
+        Retry-After: { schema: { type: integer }, description: Segundos sugeridos antes de reintentar }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    InternalError:
+      description: Error inesperado; mensaje genérico con un identificador de error para el log
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unauthorized:
+      description: Falta la clave de escritura o es inválida
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: El pedido no existe
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    ValidationError:
+      description: >
+        Datos inválidos, con el detalle de cada campo o línea (por ejemplo `lines.0.product_id`),
+        incluidos cliente o productos inexistentes y productos descontinuados
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, example: ok }
+    Ready:
+      type: object
+      required: [status, database, cache]
+      properties:
+        status: { type: string, example: ok }
+        database: { type: string, enum: [ok] }
+        cache: { type: string, enum: [ok, degraded] }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+    Money:
+      type: number
+      minimum: 0
+      maximum: 99999999.99
+    OrderLineCreate:
+      type: object
+      additionalProperties: false
+      required: [product_id, quantity]
+      properties:
+        product_id: { type: integer, minimum: 1, maximum: 32767 }
+        quantity: { type: integer, minimum: 1, maximum: 32767 }
+        discount: { type: number, minimum: 0, maximum: 1, default: 0 }
+    OrderCreate:
+      type: object
+      additionalProperties: false
+      required: [customer_id, lines]
+      properties:
+        customer_id: { type: string, pattern: "^[A-Za-z0-9]{5}$", description: Se guarda en mayúsculas }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: "Un producto no puede repetirse. El precio no se envía; lo fija el catálogo."
+          items: { $ref: "#/components/schemas/OrderLineCreate" }
+        required_date: { type: [string, "null"], format: date, description: No anterior a la fecha de hoy }
+        freight: { $ref: "#/components/schemas/Money" }
+        ship_name: { type: [string, "null"], maxLength: 40 }
+        ship_address: { type: [string, "null"], maxLength: 60 }
+        ship_city: { type: [string, "null"], maxLength: 15 }
+        ship_region: { type: [string, "null"], maxLength: 15 }
+        ship_postal_code: { type: [string, "null"], maxLength: 10 }
+        ship_country: { type: [string, "null"], maxLength: 15 }
+    OrderLine:
+      type: object
+      required: [product_id, unit_price, quantity, discount, line_amount]
+      properties:
+        product_id: { type: integer, minimum: 1, maximum: 32767 }
+        unit_price: { $ref: "#/components/schemas/Money" }
+        quantity: { type: integer, minimum: 1, maximum: 32767 }
+        discount: { type: number, minimum: 0, maximum: 1 }
+        line_amount: { type: number, minimum: 0, description: "round(unit_price × quantity × (1 − discount), 2)" }
+    OrderSummary:
+      type: object
+      required: [order_id, customer_id, order_date, freight, line_count, total_amount]
+      properties:
+        order_id: { type: integer, minimum: 1 }
+        customer_id: { type: string, pattern: "^[A-Z0-9]{5}$" }
+        order_date: { type: string, format: date }
+        required_date: { type: [string, "null"], format: date }
+        shipped_date: { type: [string, "null"], format: date }
+        freight: { $ref: "#/components/schemas/Money" }
+        ship_name: { type: [string, "null"], maxLength: 40 }
+        ship_address: { type: [string, "null"], maxLength: 60 }
+        ship_city: { type: [string, "null"], maxLength: 15 }
+        ship_region: { type: [string, "null"], maxLength: 15 }
+        ship_postal_code: { type: [string, "null"], maxLength: 10 }
+        ship_country: { type: [string, "null"], maxLength: 15 }
+        line_count: { type: integer, minimum: 1 }
+        total_amount: { type: number, minimum: 0, description: Suma de los importes de línea }
+    Order:
+      allOf:
+        - $ref: "#/components/schemas/OrderSummary"
+        - type: object
+          required: [lines]
+          properties:
+            lines:
+              type: array
+              minItems: 1
+              description: Ordenadas por product_id ascendente
+              items: { $ref: "#/components/schemas/OrderLine" }
+    OrderPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/OrderSummary" } }
+    PageMeta:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
