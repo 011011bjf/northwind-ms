@@ -1,0 +1,46 @@
+# Interfaz de `web`: páginas, comprobación de estado y operaciones reenviadas a los servicios.
+# No es una API para otros servicios.
+#
+# Las rutas `/api/<servicio>/<ruta>` reenvían a la misma ruta del servicio (por ejemplo,
+# /api/catalog/products/3 -> GET {CATALOG_BASE_URL}/products/3). Solo se reenvían las operaciones
+# de esta lista; cualquier otra recibe 404 (ruta) o 405 (método) sin llegar al servicio.
+# Las escrituras (POST y PATCH) exigen `Content-Type: application/json`; `web` añade la clave de
+# escritura del servicio de destino y descarta las cabeceras `X-API-Key`, `Cookie` y
+# `Authorization` del navegador. Los patrones {id} son dígitos; {customer_id}, 5 caracteres
+# alfanuméricos.
+version: 1
+service: web
+port: 8003
+pages:
+  - method: GET
+    path: /
+    summary: "La página (index.html)"
+  - method: GET
+    path: "/static/{path}"
+    summary: "Hoja de estilos y módulos de JavaScript propios"
+  - method: GET
+    path: /health
+    summary: "Liveness; no depende de los servicios de datos"
+proxy:
+  catalog:
+    - { method: GET,   path: /products }
+    - { method: GET,   path: "/products/{id}" }
+    - { method: POST,  path: /products }
+    - { method: PATCH, path: "/products/{id}" }
+    - { method: GET,   path: /categories }
+    - { method: GET,   path: "/categories/{id}" }
+    - { method: POST,  path: /categories }
+    - { method: PATCH, path: "/categories/{id}" }
+    - { method: GET,   path: /suppliers }
+    - { method: GET,   path: "/suppliers/{id}" }
+    - { method: POST,  path: /suppliers }
+    - { method: PATCH, path: "/suppliers/{id}" }
+  customers:
+    - { method: GET,   path: /customers }
+    - { method: GET,   path: "/customers/{customer_id}" }
+    - { method: POST,  path: /customers }
+    - { method: PATCH, path: "/customers/{customer_id}" }
+  orders:
+    - { method: GET,   path: /orders }
+    - { method: GET,   path: "/orders/{id}" }
+    - { method: POST,  path: /orders }
