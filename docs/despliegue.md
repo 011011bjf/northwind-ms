@@ -39,6 +39,8 @@ El primer build con el Dockerfile actual descarga la imagen base fijada por dige
 docker run --rm --env-file <env-del-servicio> <servicio>:latest python -m alembic upgrade head
 ```
 
+`web` no tiene base de datos ni migraciones: este paso no le aplica.
+
 ## 4. Sustituir los contenedores, en este orden
 
 `catalog` y `customers` primero; `orders` después, porque depende de ambos; `web` al final (arranca sin ellos, pero no sirve de nada sin los tres).
@@ -61,6 +63,10 @@ python tools/smoke_deployed.py --catalog http://<host>:8000 --customers http://<
 
 Para medir la latencia de la interfaz (SC-002 y SC-009, solo lecturas): `python services/web/tests/performance/check_latency.py --base-url http://<host>:8003`. Con un servicio detenido a propósito, `--expect-down customers` comprueba que su ruta falla en menos de 5 s y que las demás siguen.
 
+La primera vez que se despliega `web`, comprueba además que ninguna respuesta suya contiene las claves de escritura (buscándolas en las páginas, en los archivos de `/static` y en `/api/diagnostics`) y que una operación fuera de la lista cerrada no llega a los servicios (la prueba de punta a punta lo comprueba automáticamente; el humo lo cubre con una ruta no permitida).
+
+Si `smoke_deployed.py` falla con `No module named 'jsonschema'`, ejecútalo con el intérprete del entorno virtual de cualquier servicio (por ejemplo, `services/orders/.venv`), que ya trae las dependencias de desarrollo.
+
 La comprobación de humo solo lee: no crea ni modifica datos. Para medir además la creación de pedidos (SC-003) usa el script de latencia de `orders` con `--creations`; **cada creación deja un pedido de prueba que el servicio no puede borrar** (se elimina por SQL, ver `tasks.md` de `003-orders`).
 
 ## 6. Volver atrás
@@ -75,4 +81,4 @@ Una migración ya aplicada no se deshace sola: si el cambio incluía una, revisa
 
 ## Qué no cubre esta guía
 
-TLS, límite de peticiones, copias de seguridad de PostgreSQL y gestión de secretos son decisiones pendientes comunes a los tres servicios (ver el README de la raíz).
+TLS, límite de peticiones, copias de seguridad de PostgreSQL, gestión de secretos y el inicio de sesión de `web` son decisiones pendientes comunes a los servicios (ver el README de la raíz).

@@ -16,6 +16,8 @@ Cada servicio tiene su propio README con operaciones, configuración, ejecución
 `web` es distinto de los otros tres: no tiene datos ni base de datos, sirve las páginas estáticas de la interfaz y **reenvía** las llamadas del navegador a `catalog`, `customers` y `orders` (solo una lista cerrada de 19 operaciones). Las claves de escritura viven únicamente en su entorno y nunca llegan al navegador. Es una herramienta interna de pruebas: no tiene inicio de sesión, así que quien llegue a su dirección puede consultar y modificar los datos.
 
 ```
+  navegador ───▶ web :8003 ──REST──┐  (añade las claves de escritura; solo una lista cerrada de operaciones)
+                                   ▼
                   ┌───────────────────────── 192.168.254.50 (Docker) ──────────────────────────┐
   cliente ──────▶ │  orders :8002 ───REST──▶ customers :8001      catalog :8000                │
   (X-API-Key      │       │  └──────────REST──────────────────────────▶ │                      │
@@ -25,6 +27,8 @@ Cada servicio tiene su propio README con operaciones, configuración, ejecución
             │  esquema orders   esquema customers   esquema catalog             │   (caché de listados,
             └───────────────────────────────────────────────────────────────────┘    prefijo por servicio)
 ```
+
+`web` llama a los tres servicios por REST, igual que cualquier otro cliente, y no usa PostgreSQL ni Redis. Redis se comparte entre los tres servicios de datos, cada uno en su propia base (`catalog` la 0, `customers` la 1 y `orders` la 2).
 
 Cada servicio solo ve su propio esquema y su propio usuario de base de datos. **Ningún servicio lee tablas de otro**: `orders` consulta a los demás por su API pública. Por eso `orders` guarda `customer_id` y `product_id` como valores, sin claves foráneas entre esquemas.
 
@@ -57,7 +61,7 @@ Requisitos: Python 3.12, PostgreSQL, Redis y, para desplegar, Docker.
    python -m app.seed --file "$NORTHWIND_SQL_PATH"
    uvicorn app.main:create_app --factory --port <puerto>
    ```
-3. **Orden de despliegue**: `catalog` y `customers` primero; `orders` después, con `CUSTOMERS_BASE_URL` y `CATALOG_BASE_URL` apuntando a ellos. En un contenedor esas direcciones no pueden ser `localhost`: son las del host (`http://<host>:8001` y `http://<host>:8000`).
+3. **Orden de despliegue**: `catalog` y `customers` primero; `orders` después, con `CUSTOMERS_BASE_URL` y `CATALOG_BASE_URL` apuntando a ellos; `web` al final, con las direcciones de los tres servicios y sus tres claves de escritura. En un contenedor esas direcciones no pueden ser `localhost`: son las del host (`http://<host>:8001`, `http://<host>:8000` y `http://<host>:8002`).
 
 Despliegue con Docker (por servicio, guía completa en [`docs/despliegue.md`](docs/despliegue.md)): `docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t <servicio>:latest services/<servicio>` y `docker run -d --name <servicio> --env-file <env-del-host> -p <puerto>:8000 <servicio>:latest`.
 
@@ -82,7 +86,7 @@ ruff check .
 - el chequeo de copias compartidas (apartado siguiente) y sus propios tests;
 - la **prueba de punta a punta** de los tres servicios juntos (apartado «Pruebas entre servicios»).
 
-Las acciones de GitHub están fijadas por commit. El repositorio es privado y está en <https://github.com/011011bjf/northwind-ms>; el flujo se ejecutó el 2026-12-14 con los cinco trabajos en verde (los tres servicios, el chequeo de copias y la prueba de punta a punta). GitHub avisa de que las versiones fijadas de `checkout` y `setup-python` usan Node.js 20, que está en desuso: conviene actualizarlas a una versión más reciente, fijada también por commit.
+Las acciones de GitHub están fijadas por commit. El repositorio es privado y está en <https://github.com/011011bjf/northwind-ms>; el flujo se ejecutó el 2026-12-14 sobre `main` con los cinco trabajos en verde (los tres servicios, el chequeo de copias y la prueba de punta a punta). La matriz que incluye `web` todavía no se ha ejecutado en GitHub, porque los commits de `web` aún no se han subido (`origin/main` sigue en `a2b9ba2`). GitHub avisa de que las versiones fijadas de `checkout` y `setup-python` usan Node.js 20, que está en desuso: conviene actualizarlas a una versión más reciente, fijada también por commit.
 
 ### Pruebas entre servicios
 
@@ -96,8 +100,10 @@ Levanta PostgreSQL embebido, un Redis simulado y los **tres servicios reales** c
 Para comprobar los servicios **ya desplegados** (solo lecturas, no crea nada):
 
 ```bash
-python tools/smoke_deployed.py --catalog http://<host>:8000 --customers http://<host>:8001 --orders http://<host>:8002
+python tools/smoke_deployed.py --catalog http://<host>:8000 --customers http://<host>:8001 --orders http://<host>:8002 [--web http://<host>:8003]
 ```
+
+Necesita `jsonschema` y `PyYAML` (dependencias de desarrollo de cualquier servicio): si falla con `No module named 'jsonschema'`, ejecútalo con el entorno virtual de uno de ellos. Con `--web` comprueba también las cuatro páginas, el reenvío, una ruta no permitida y el diagnóstico.
 
 ### Código copiado entre servicios
 
@@ -139,13 +145,21 @@ El flujo de trabajo es el de Spec Kit: `/speckit-constitution` → `/speckit-spe
 
 ## Estado
 
-`catalog`, `customers` y `orders` están implementados, probados y desplegados en 192.168.254.50. `web` está implementado y probado en local (pruebas unitarias, de contrato, de punta a punta y de navegador); su despliegue queda pendiente. Cada `tasks.md` recoge los resultados de la validación en el despliegue, incluidas las pruebas de caída de PostgreSQL, Redis y de los servicios consumidos.
+Los cuatro servicios están implementados, probados y desplegados en 192.168.254.50 (puertos 8000 a 8003), y la comprobación de humo de los cuatro da 37 de 37 (2026-12-14).
 
-## Decisiones pendientes (comunes a los tres servicios)
+| Servicio | Estado | Revisión desplegada |
+|---|---|---|
+| `catalog`, `customers`, `orders` | Desplegados | `a2b9ba2` |
+| `web` | Desplegado, con p95 de 44 ms en las consultas | `fe96c60` |
+
+El código de los cuatro está en `main` (la rama `004-web` se fusionó en `main` por avance rápido; el commit que añade esta documentación solo cambia archivos `.md`, así que las imágenes desplegadas coinciden con el código de `main`). Cada `tasks.md` recoge los resultados de la validación en el despliegue, incluidas las pruebas de caída de PostgreSQL, Redis y de los servicios consumidos.
+
+## Decisiones pendientes (comunes a todos los servicios)
 
 No bloquean el uso en una red interna de pruebas, pero hay que resolverlas antes de exponer los servicios:
 
 - **Sin límite de peticiones.**
+- **`web` sin inicio de sesión**: quien llegue a `http://<host>:8003` puede consultar y modificar los datos, porque `web` añade las claves de escritura por él.
 - **Sin TLS**: la `X-API-Key` viaja en claro si no hay un proxy con TLS delante.
 - **`/docs` y `/openapi.json` públicos.**
 - **Lectura abierta de datos personales**: `customers` y los datos de destino de `orders` exponen nombres, direcciones y teléfonos.

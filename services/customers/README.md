@@ -1,6 +1,6 @@
 # customers
 
-Servicio REST de los **clientes** de Northwind: lista, consulta, crea y actualiza clientes. Es el servicio que `orders` consulta para comprobar que un cliente existe.
+Servicio REST de los **clientes** de Northwind: lista, consulta, crea y actualiza clientes. Es el servicio que `orders` consulta para comprobar que un cliente existe; la interfaz [`web`](../web) también lo consulta y lo modifica por REST.
 
 | | |
 |---|---|

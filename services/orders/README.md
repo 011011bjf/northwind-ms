@@ -1,6 +1,6 @@
 # orders
 
-Servicio REST de los **pedidos** de Northwind: lista, consulta y crea pedidos con sus líneas. Es el único servicio que depende de otros dos: al crear un pedido valida el cliente con `customers` y cada producto con `catalog`, y copia el precio vigente.
+Servicio REST de los **pedidos** de Northwind: lista, consulta y crea pedidos con sus líneas. Es el único servicio que depende de otros dos: al crear un pedido valida el cliente con `customers` y cada producto con `catalog`, y copia el precio vigente. La interfaz [`web`](../web) lo usa para listar y crear pedidos.
 
 | | |
 |---|---|

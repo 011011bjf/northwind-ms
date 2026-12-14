@@ -1,6 +1,6 @@
 # catalog
 
-Servicio REST del catálogo de Northwind: **productos, categorías y proveedores**. Lista, consulta, crea y actualiza cada uno. Es el servicio del que depende `orders` para conocer el precio vigente y el estado de un producto.
+Servicio REST del catálogo de Northwind: **productos, categorías y proveedores**. Lista, consulta, crea y actualiza cada uno. Es el servicio del que depende `orders` para conocer el precio vigente y el estado de un producto; la interfaz [`web`](../web) también lo consulta y lo modifica por REST.
 
 | | |
 |---|---|

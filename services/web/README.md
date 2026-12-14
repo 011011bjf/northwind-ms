@@ -55,6 +55,12 @@ uvicorn app.main:create_app --factory --port 8003
 
 Docker (después de `catalog`, `customers` y `orders`): `docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t web:latest services/web` y `docker run -d --name web --env-file <env-web> -p 8003:8000 web:latest`. Guía completa en [`docs/despliegue.md`](../../docs/despliegue.md).
 
+La imagen parte de `python:3.12-slim` **fijada por digest**, instala las dependencias solo desde `requirements.txt` (`pip --require-hashes`), corre con un usuario sin privilegios (uid 10001) y su `HEALTHCHECK` consulta `/health`. A diferencia de los otros tres servicios, **no lleva migraciones ni necesita PostgreSQL ni Redis**, así que no hay paso de migración al desplegarla.
+
+### Despliegue actual
+
+Desplegada en `http://192.168.254.50:8003` desde la revisión `fe96c60`, con su archivo de entorno solo en el host (permisos 600, nunca en git). Comprobación de humo con los cuatro servicios: 37 de 37; consultas por `web` con p95 de 44 ms (umbral 2 s). Es el primer despliegue de `web`, así que todavía no hay una versión anterior a la que volver; la etiqueta `web:previous` empezará a servir en el siguiente (ver «Volver atrás» en la guía de despliegue).
+
 ## Pruebas
 
 ```bash
