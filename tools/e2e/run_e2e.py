@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import ROOT, Checker, call, contract_errors
+from web_scenarios import web_scenarios
 
 KEY = "e2e-write-key"
 WRITE = {"X-API-Key": KEY}
@@ -237,6 +238,7 @@ def scenarios(ck: Checker, svc: dict[str, Service], redis_proxy: TcpProxy, expec
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--northwind-sql", help="ruta del northwind.sql real; sin ella se usan los datos de muestra")
+    parser.add_argument("--hold", type=int, default=0, metavar="SEGUNDOS", help="al terminar, dejar todo en marcha ese tiempo (para recorrer la interfaz a mano)")
     parser.add_argument("--keep-logs", action="store_true", help="no borrar los registros de los servicios")
     args = parser.parse_args()
     real = bool(args.northwind_sql or os.environ.get("NORTHWIND_SQL_PATH"))
@@ -274,15 +276,33 @@ def main() -> int:
         "orders": {**base_env, "CUSTOMERS_BASE_URL": f"http://127.0.0.1:{ports['customers']}", "CATALOG_BASE_URL": f"http://127.0.0.1:{ports['catalog']}", "UPSTREAM_TIMEOUT_SECONDS": "2"},
     }
     services = {name: Service(name, ports[name], envs[name], work) for name in SERVICES}
+    web_port = free_port()
+    web_env = {
+        **base_env,
+        **{f"{n.upper()}_BASE_URL": f"http://127.0.0.1:{ports[n]}" for n in SERVICES},
+        **{f"{n.upper()}_WRITE_API_KEY": KEY for n in SERVICES},
+        "UPSTREAM_TIMEOUT_SECONDS": "2",
+    }
+    services["web"] = Service("web", web_port, web_env, work)
     checker = Checker()
     try:
         for name, service in services.items():
+            if name == "web":
+                continue
             fixture = ROOT / "services" / name / "tests" / "fixtures" / "northwind_sample.sql"
             service.run("-m", "alembic", "upgrade", "head")
             service.run("-m", "app.seed", "--file", sql_path if real else str(fixture))
             service.start()
         print("Servicios en marcha: " + ", ".join(f"{n}:{s.port}" for n, s in services.items()) + f" | datos: {'reales' if real else 'de muestra'}\n")
         scenarios(checker, services, redis_proxy, EXPECTED["real" if real else "sample"], real)
+        services["web"].start()
+        web_scenarios(checker, services, KEY)
+        if args.hold:
+            print(f"\nInterfaz en http://127.0.0.1:{services['web'].port}/ durante {args.hold} s (Ctrl+C para terminar)")
+            try:
+                time.sleep(args.hold)
+            except KeyboardInterrupt:
+                pass
     finally:
         for service in services.values():
             service.stop()

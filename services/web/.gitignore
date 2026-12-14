@@ -1,0 +1,9 @@
+.venv/
+.coverage
+*.egg-info/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+.ruff_cache/
+__pycache__/

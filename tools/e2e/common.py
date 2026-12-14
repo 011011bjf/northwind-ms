@@ -38,7 +38,8 @@ def call(base: str, method: str, path: str, body: object = None, headers: dict |
             status, raw, head = response.status, response.read(), response.headers
     except urllib.error.HTTPError as error:
         status, raw, head = error.code, error.read(), error.headers
-    parsed = json.loads(raw) if raw else None
+    is_json = "json" in (head.get("content-type") or "")
+    parsed = (json.loads(raw) if is_json else raw.decode("utf-8", "replace")) if raw else None
     return Response(status, {k.lower(): v for k, v in head.items()}, parsed, time.perf_counter() - started)
 
 

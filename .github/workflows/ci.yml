@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [catalog, customers, orders]
+        service: [catalog, customers, orders, web]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -47,6 +47,14 @@ jobs:
         run: ruff check .
       - name: Tests (cobertura mínima del 80 %, PostgreSQL embebido)
         run: pytest
+      - name: Lógica de JavaScript de la interfaz (node --test, sin dependencias)
+        if: matrix.service == 'web'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0, verificado con la API de GitHub
+        with:
+          node-version: "20"
+      - name: Ejecutar los tests de JavaScript
+        if: matrix.service == 'web'
+        run: node --test tests/js/
       - name: Auditoría de dependencias de ejecución
         run: |
           pip install pip-audit==2.10.1

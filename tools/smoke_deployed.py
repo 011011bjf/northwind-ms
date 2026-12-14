@@ -10,6 +10,9 @@ OpenAPI, errores esperados (404, 422), que las escrituras sin clave dan 401 y la
 y entre servicios, que los clientes y los productos de varios pedidos existen en `customers` y
 `catalog`. Código de salida: 0 si todo pasa, 1 si algo falla.
 
+Con `--web http://<host>:8003` comprueba además la interfaz (solo lecturas): su /health, las cuatro
+páginas, que lo que reenvía coincide con el servicio y el diagnóstico de los tres servicios.
+
 Necesita `pyyaml` y `jsonschema` (dependencias de desarrollo de cualquier servicio).
 """
 
@@ -57,11 +60,27 @@ def check_service(ck: Checker, name: str, base: str, listing: str, page: str, de
     return r.body
 
 
+def check_web(ck: Checker, base: str, catalog: str) -> None:
+    health = call(base, "GET", "/health", timeout=5)
+    ck.check("web: /health 200", health.status == 200 and health.body == {"status": "ok"})
+    for page in ("/catalog", "/customers", "/orders", "/config"):
+        r = call(base, "GET", page, timeout=5)
+        ck.check(f"web: la página {page} se sirve", r.status == 200 and "content-security-policy" in r.headers)
+    direct = call(catalog, "GET", "/products?limit=5").body
+    via = call(base, "GET", "/api/catalog/products?limit=5")
+    ck.check("web: los productos por web coinciden con catalog", via.status == 200 and via.body == direct)
+    ck.check("web: una ruta no permitida da 404 sin llegar al servicio", call(base, "GET", "/api/catalog/health").status == 404)
+    diag = call(base, "GET", "/api/diagnostics", timeout=10)
+    healthy = diag.status == 200 and all(s["live"] and s["ready"] for s in diag.body["services"])
+    ck.check("web: el diagnóstico ve los tres servicios en marcha", healthy and len(diag.body["services"]) == 3, f"{diag.elapsed:.2f}s")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--customers", required=True)
     parser.add_argument("--orders", required=True)
+    parser.add_argument("--web", help="dirección de la interfaz, p. ej. http://<host>:8003 (opcional)")
     parser.add_argument("--sample-data", action="store_true", help="no exigir el tamaño del dataset real (77/91/830)")
     args = parser.parse_args()
     urls = {"catalog": args.catalog.rstrip("/"), "customers": args.customers.rstrip("/"), "orders": args.orders.rstrip("/")}
@@ -85,6 +104,8 @@ def main() -> int:
         missing_products += [ln["product_id"] for ln in order["lines"] if call(urls["catalog"], "GET", f"/products/{ln['product_id']}").status != 200]
     ck.check("entre servicios: los clientes de 5 pedidos existen en customers", not missing_customers, str(missing_customers))
     ck.check("entre servicios: los productos de 5 pedidos existen en catalog", not missing_products, str(missing_products))
+    if args.web:
+        check_web(ck, args.web.rstrip("/"), urls["catalog"])
     return ck.summary()
 
 

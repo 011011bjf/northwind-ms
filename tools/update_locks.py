@@ -15,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SERVICES = ("catalog", "customers", "orders")
+SERVICES = ("catalog", "customers", "orders", "web")
 COMMON = ["uv", "pip", "compile", "pyproject.toml", "--universal", "--generate-hashes", "--python-version", "3.12", "-q"]
 
 

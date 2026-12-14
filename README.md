@@ -9,8 +9,11 @@ Microservicios FastAPI (Python 3.12) sobre el dataset **Northwind**, desarrollad
 | [`catalog`](services/catalog) | Productos, categorías y proveedores | 8000 | `catalog` / `catalog_svc` | 77 productos, 8 categorías, 29 proveedores | — |
 | [`customers`](services/customers) | Clientes | 8001 | `customers` / `customers_svc` | 91 clientes | — |
 | [`orders`](services/orders) | Pedidos y sus líneas | 8002 | `orders` / `orders_svc` | 830 pedidos, 2 155 líneas | `customers`, `catalog` (REST) |
+| [`web`](services/web) | Interfaz: cuatro páginas (Catálogo, Clientes, Pedidos y Configuración) que reenvían a los otros tres | 8003 | — (sin base de datos) | — | `catalog`, `customers`, `orders` (REST) |
 
 Cada servicio tiene su propio README con operaciones, configuración, ejecución, despliegue y errores.
+
+`web` es distinto de los otros tres: no tiene datos ni base de datos, sirve las páginas estáticas de la interfaz y **reenvía** las llamadas del navegador a `catalog`, `customers` y `orders` (solo una lista cerrada de 19 operaciones). Las claves de escritura viven únicamente en su entorno y nunca llegan al navegador. Es una herramienta interna de pruebas: no tiene inicio de sesión, así que quien llegue a su dirección puede consultar y modificar los datos.
 
 ```
                   ┌───────────────────────── 192.168.254.50 (Docker) ──────────────────────────┐
@@ -75,7 +78,7 @@ ruff check .
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta en cada `push` y `pull_request`:
 
-- por cada servicio: instalación desde el archivo de bloqueo (con hashes), `ruff check`, `pytest` con el umbral de cobertura y `pip-audit` de las dependencias de ejecución;
+- por cada servicio (`web` incluido): instalación desde el archivo de bloqueo (con hashes), `ruff check`, `pytest` con el umbral de cobertura y `pip-audit` de las dependencias de ejecución; en `web`, además, `node --test tests/js/` (lógica de JavaScript, sin dependencias);
 - el chequeo de copias compartidas (apartado siguiente) y sus propios tests;
 - la **prueba de punta a punta** de los tres servicios juntos (apartado «Pruebas entre servicios»).
 
@@ -88,7 +91,7 @@ python tools/e2e/run_e2e.py                                  # datos de muestra
 python tools/e2e/run_e2e.py --northwind-sql <ruta>.sql       # con el northwind.sql real (77/91/830)
 ```
 
-Levanta PostgreSQL embebido, un Redis simulado y los **tres servicios reales** como procesos, aplica las migraciones, carga los datos y recorre los escenarios que cruzan servicios: creación de pedidos con el precio copiado de `catalog`, rechazo de clientes y productos inexistentes o descontinuados, la instantánea de precios cuando `catalog` cambia, la caída de `customers`, de `catalog` y de Redis, y la validación de las respuestas reales contra los contratos OpenAPI. No toca infraestructura real; tarda unos 40 s. Necesita las dependencias de desarrollo de un servicio (p. ej. `services/orders/requirements-dev.txt`).
+Levanta PostgreSQL embebido, un Redis simulado y los **tres servicios reales** como procesos, aplica las migraciones, carga los datos y recorre los escenarios que cruzan servicios: creación de pedidos con el precio copiado de `catalog`, rechazo de clientes y productos inexistentes o descontinuados, la instantánea de precios cuando `catalog` cambia, la caída de `customers`, de `catalog` y de Redis, y la validación de las respuestas reales contra los contratos OpenAPI. Después levanta también `web` y comprueba, a través de él, las lecturas, las altas y ediciones con `If-Match` (y el 412), la creación de pedidos, el diagnóstico con un servicio detenido y que ninguna respuesta ni archivo entregado contiene la clave de escritura; con `--hold SEGUNDOS` deja todo en marcha para recorrer la interfaz a mano. No toca infraestructura real; tarda unos 60 s. Necesita las dependencias de desarrollo de un servicio (p. ej. `services/orders/requirements-dev.txt`).
 
 Para comprobar los servicios **ya desplegados** (solo lecturas, no crea nada):
 
@@ -104,7 +107,7 @@ El Principio I prohíbe importar código de un servicio en otro, así que `cache
 python tools/check_shared_modules.py
 ```
 
-Compara las copias ignorando el nombre del servicio y los números `FR-nnn`, y falla mostrando el `diff` si alguna se desvía. Las diferencias legítimas (por ejemplo, `dependency_unavailable` en `orders`) están registradas con su motivo en `ALLOWED_EXTRAS`. Si cambias uno de esos archivos, **aplica el mismo cambio en los tres servicios**.
+`web` no entra en este chequeo: no comparte `cache`, `db`, `concurrency` ni Alembic, y su `Dockerfile` difiere (sin migraciones). Compara las copias ignorando el nombre del servicio y los números `FR-nnn`, y falla mostrando el `diff` si alguna se desvía. Las diferencias legítimas (por ejemplo, `dependency_unavailable` en `orders`) están registradas con su motivo en `ALLOWED_EXTRAS`. Si cambias uno de esos archivos, **aplica el mismo cambio en los tres servicios**.
 
 ## Actualizar dependencias e imagen base
 
@@ -117,7 +120,7 @@ python tools/update_locks.py --upgrade    # sube a las últimas versiones permit
 
 Después: revisa el `diff`, ejecuta `pytest` y `ruff check .` en cada servicio y haz commit de los `.txt`.
 
-La **imagen base** está fijada por digest en cada `Dockerfile` (`python:3.12-slim@sha256:…`). Para actualizarla, consulta el digest actual de la etiqueta en Docker Hub (`docker buildx imagetools inspect python:3.12-slim`), cámbialo **en los tres Dockerfile a la vez** (el chequeo de copias lo exige) y reconstruye las imágenes.
+La **imagen base** está fijada por digest en cada `Dockerfile` (`python:3.12-slim@sha256:…`). Para actualizarla, consulta el digest actual de la etiqueta en Docker Hub (`docker buildx imagetools inspect python:3.12-slim`), cámbialo **en los cuatro Dockerfile a la vez** (el chequeo de copias lo exige para los tres servicios de datos; el de `web` hay que cambiarlo a mano) y reconstruye las imágenes.
 
 ## Documentación y proceso
 
@@ -128,6 +131,7 @@ La **imagen base** está fijada por digest en cada `Dockerfile` (`python:3.12-sl
 | [`specs/001-product-catalog`](specs/001-product-catalog) | `catalog` |
 | [`specs/002-customers`](specs/002-customers) | `customers` |
 | [`specs/003-orders`](specs/003-orders) | `orders` |
+| [`specs/004-web-ui`](specs/004-web-ui) | `web` (interfaz) |
 
 Cada carpeta de `specs/` contiene `spec.md` (qué y por qué), `plan.md` y `research.md` (decisiones), `data-model.md`, `contracts/openapi.yaml`, `quickstart.md` (escenarios de validación), `tasks.md` (tareas con su estado) y `checklists/`.
 
@@ -135,7 +139,7 @@ El flujo de trabajo es el de Spec Kit: `/speckit-constitution` → `/speckit-spe
 
 ## Estado
 
-Los tres servicios están implementados, probados y desplegados en 192.168.254.50. Cada `tasks.md` recoge los resultados de la validación en el despliegue, incluidas las pruebas de caída de PostgreSQL, Redis y de los servicios consumidos.
+`catalog`, `customers` y `orders` están implementados, probados y desplegados en 192.168.254.50. `web` está implementado y probado en local (pruebas unitarias, de contrato, de punta a punta y de navegador); su despliegue queda pendiente. Cada `tasks.md` recoge los resultados de la validación en el despliegue, incluidas las pruebas de caída de PostgreSQL, Redis y de los servicios consumidos.
 
 ## Decisiones pendientes (comunes a los tres servicios)
 
