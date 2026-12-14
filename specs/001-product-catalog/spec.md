@@ -8,6 +8,12 @@
 
 **Input**: User description: "Catálogo de productos: listar, consultar, crear y actualizar productos, categorías y proveedores de Northwind"
 
+## Clarifications
+
+### Session 2026-12-13
+
+- Q: ¿Cómo debe identificar el servicio `catalog` a quien intenta crear o actualizar datos? → A: Clave de escritura compartida enviada por cabecera `X-API-Key` y leída de una variable de entorno; la lectura queda abierta. (Reemplaza la respuesta inicial "sin autenticación": la entrada de `/speckit-plan` pidió la clave.)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Consultar el catálogo (Priority: P1)
@@ -29,7 +35,7 @@ Un usuario del negocio explora el catálogo de Northwind: lista productos, filtr
 
 ### User Story 2 - Gestionar productos (Priority: P2)
 
-Un usuario autorizado crea nuevos productos y actualiza los existentes (precio, stock, descontinuado, categoría, proveedor).
+Un usuario crea nuevos productos y actualiza los existentes (precio, stock, descontinuado, categoría, proveedor).
 
 **Why this priority**: Mantener el catálogo al día es el segundo valor principal tras poder consultarlo.
 
@@ -79,8 +85,8 @@ Un usuario lista, consulta, crea y actualiza proveedores (nombre de la empresa, 
 
 - Listado vacío o página fuera de rango: devuelve una lista vacía, no un error.
 - Producto que referencia una categoría o proveedor inexistente: se rechaza.
-- Actualizaciones concurrentes sobre el mismo recurso: la segunda se rechaza por conflicto de versión (FR-011) y el solicitante debe volver a consultar antes de reintentar.
 - Escritura sin clave o con clave inválida: se rechaza sin modificar datos (FR-010).
+- Actualizaciones concurrentes sobre el mismo recurso: la segunda se rechaza por conflicto de versión (FR-011) y el solicitante debe volver a consultar antes de reintentar.
 - Precio o stock negativos, o nombre vacío o excesivamente largo: se rechazan.
 - Producto descontinuado: sigue siendo consultable pero queda identificado como descontinuado.
 
@@ -97,7 +103,7 @@ Un usuario lista, consulta, crea y actualiza proveedores (nombre de la empresa, 
 - **FR-007**: El sistema MUST devolver mensajes de error claros ante recursos inexistentes o datos inválidos.
 - **FR-008**: El sistema MUST mantener la integridad entre productos, categorías y proveedores.
 - **FR-009**: El sistema MUST ofrecer un conjunto inicial de datos de catálogo equivalente al dataset Northwind.
-- **FR-010**: Las operaciones de creación y actualización MUST exigir una clave de acceso de escritura, entregada por el solicitante y configurada fuera del código del servicio; sin clave o con una clave inválida se rechazan con un mensaje claro. Las operaciones de lectura MUST estar disponibles para los consumidores del catálogo sin clave de escritura.
+- **FR-010**: Las operaciones de creación y actualización MUST exigir una clave de acceso de escritura, entregada por el solicitante y configurada fuera del código del servicio; sin clave o con una clave inválida se rechazan con un mensaje claro. Las operaciones de lectura MUST estar disponibles sin clave.
 - **FR-011**: Para evitar que se pierdan cambios por actualizaciones concurrentes, cada producto, categoría y proveedor MUST exponer un indicador de versión al consultarse; una actualización MUST indicar la versión que se modificó y, si el recurso cambió mientras tanto, MUST rechazarse con un mensaje que indique el conflicto, sin sobrescribir el cambio ajeno.
 
 ### Key Entities
@@ -114,13 +120,13 @@ Un usuario lista, consulta, crea y actualiza proveedores (nombre de la empresa, 
 - **SC-002**: El 95 % de las consultas de listado y detalle responden en menos de 1 segundo con el catálogo de Northwind completo.
 - **SC-003**: El 100 % de los productos, categorías y proveedores del dataset Northwind están disponibles en el catálogo.
 - **SC-004**: El 100 % de los intentos de crear o actualizar con datos inválidos se rechazan con un mensaje que identifica el problema.
-- **SC-005**: Un usuario autorizado crea un producto nuevo en menos de 2 minutos.
+- **SC-005**: Un usuario crea un producto nuevo en menos de 2 minutos.
 
 ## Assumptions
 
 - Los consumidores principales son usuarios internos del negocio y otros servicios del sistema (por ejemplo, pedidos).
 - El borrado de productos, categorías y proveedores queda fuera de alcance; un producto se retira marcándolo como descontinuado.
-- No hay gestión de usuarios ni roles en esta funcionalidad: la escritura se protege con una única clave de acceso compartida, suficiente para el entorno de laboratorio. Un esquema de autenticación por usuario queda para una funcionalidad futura.
+- Es un proyecto de prueba: no hay gestión de usuarios ni roles; la escritura se protege con una única clave compartida (FR-010). Un esquema de autenticación por usuario queda para una funcionalidad futura.
 - El catálogo es propietario de los datos de productos, categorías y proveedores; otros servicios los obtienen por los mecanismos de comunicación del proyecto, no accediendo a sus datos directamente.
 - Las imágenes de categorías (presentes en Northwind) quedan fuera de alcance.
 - La carga inicial parte del dataset Northwind estándar.

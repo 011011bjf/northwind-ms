@@ -1,0 +1,400 @@
+openapi: 3.1.0
+info:
+  title: Catalog Service
+  version: 1.0.0
+  description: >
+    Catálogo de productos, categorías y proveedores de Northwind.
+    Lecturas abiertas; POST y PATCH requieren la cabecera X-API-Key.
+    PATCH requiere If-Match con el ETag obtenido al consultar el recurso.
+paths:
+  /health:
+    get:
+      summary: Estado del servicio
+      responses:
+        "200":
+          description: Servicio operativo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /products:
+    get:
+      summary: Listar productos (paginado, cacheado)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - { name: category_id, in: query, schema: { type: integer } }
+        - { name: supplier_id, in: query, schema: { type: integer } }
+        - { name: discontinued, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Página de productos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      summary: Crear producto
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductCreate" }
+      responses:
+        "201":
+          description: Producto creado
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /products/{product_id}:
+    parameters:
+      - { name: product_id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Consultar producto
+      responses:
+        "200":
+          description: Producto con su categoría y proveedor
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      summary: Actualizar producto (parcial)
+      security: [{ ApiKey: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/IfMatch" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductUpdate" }
+      responses:
+        "200":
+          description: Producto actualizado
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /categories:
+    get:
+      summary: Listar categorías (paginado, cacheado)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+      responses:
+        "200":
+          description: Página de categorías
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CategoryPage" }
+    post:
+      summary: Crear categoría
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryCreate" }
+      responses:
+        "201":
+          description: Categoría creada
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /categories/{category_id}:
+    parameters:
+      - { name: category_id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Consultar categoría
+      responses:
+        "200":
+          description: Categoría
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      summary: Actualizar categoría (parcial)
+      security: [{ ApiKey: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/IfMatch" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryUpdate" }
+      responses:
+        "200":
+          description: Categoría actualizada
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Category" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+  /suppliers:
+    get:
+      summary: Listar proveedores (paginado, cacheado)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - { name: country, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Página de proveedores
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupplierPage" }
+    post:
+      summary: Crear proveedor
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierCreate" }
+      responses:
+        "201":
+          description: Proveedor creado
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Supplier" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /suppliers/{supplier_id}:
+    parameters:
+      - { name: supplier_id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Consultar proveedor
+      responses:
+        "200":
+          description: Proveedor
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Supplier" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      summary: Actualizar proveedor (parcial)
+      security: [{ ApiKey: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/IfMatch" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SupplierUpdate" }
+      responses:
+        "200":
+          description: Proveedor actualizado
+          headers: { ETag: { $ref: "#/components/headers/ETag" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Supplier" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "428": { $ref: "#/components/responses/PreconditionRequired" }
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  headers:
+    ETag:
+      description: Versión vigente del recurso entre comillas, p. ej. "3"
+      schema: { type: string }
+  parameters:
+    Limit:
+      { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Offset:
+      { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag del recurso tal como se consultó
+      schema: { type: string }
+  responses:
+    Unauthorized:
+      description: Falta la clave de escritura o es inválida
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: El recurso no existe
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Conflict:
+      description: Valor duplicado (por ejemplo, nombre de categoría)
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    PreconditionFailed:
+      description: La versión indicada en If-Match ya no es la vigente; no se modificó nada
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    PreconditionRequired:
+      description: Falta la cabecera If-Match
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    ValidationError:
+      description: Datos inválidos, con el detalle de cada campo
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, example: ok }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+    CategoryCreate:
+      type: object
+      required: [category_name]
+      properties:
+        category_name: { type: string, minLength: 1, maxLength: 15 }
+        description: { type: [string, "null"] }
+    CategoryUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        category_name: { type: string, minLength: 1, maxLength: 15 }
+        description: { type: [string, "null"] }
+    Category:
+      allOf:
+        - $ref: "#/components/schemas/CategoryCreate"
+        - type: object
+          required: [category_id, version]
+          properties:
+            category_id: { type: integer }
+            version: { type: integer, minimum: 1 }
+    CategoryPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Category" } }
+    SupplierCreate:
+      type: object
+      required: [company_name]
+      properties:
+        company_name: { type: string, minLength: 1, maxLength: 40 }
+        contact_name: { type: [string, "null"], maxLength: 30 }
+        contact_title: { type: [string, "null"], maxLength: 30 }
+        address: { type: [string, "null"], maxLength: 60 }
+        city: { type: [string, "null"], maxLength: 15 }
+        region: { type: [string, "null"], maxLength: 15 }
+        postal_code: { type: [string, "null"], maxLength: 10 }
+        country: { type: [string, "null"], maxLength: 15 }
+        phone: { type: [string, "null"], maxLength: 24 }
+    SupplierUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        company_name: { type: string, minLength: 1, maxLength: 40 }
+        contact_name: { type: [string, "null"], maxLength: 30 }
+        contact_title: { type: [string, "null"], maxLength: 30 }
+        address: { type: [string, "null"], maxLength: 60 }
+        city: { type: [string, "null"], maxLength: 15 }
+        region: { type: [string, "null"], maxLength: 15 }
+        postal_code: { type: [string, "null"], maxLength: 10 }
+        country: { type: [string, "null"], maxLength: 15 }
+        phone: { type: [string, "null"], maxLength: 24 }
+    Supplier:
+      allOf:
+        - $ref: "#/components/schemas/SupplierCreate"
+        - type: object
+          required: [supplier_id, version]
+          properties:
+            supplier_id: { type: integer }
+            version: { type: integer, minimum: 1 }
+    SupplierPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Supplier" } }
+    ProductCreate:
+      type: object
+      required: [product_name, supplier_id, category_id]
+      properties:
+        product_name: { type: string, minLength: 1, maxLength: 40 }
+        supplier_id: { type: integer }
+        category_id: { type: integer }
+        quantity_per_unit: { type: [string, "null"], maxLength: 20 }
+        unit_price: { type: number, minimum: 0, default: 0 }
+        units_in_stock: { type: integer, minimum: 0, default: 0 }
+        units_on_order: { type: integer, minimum: 0, default: 0 }
+        reorder_level: { type: integer, minimum: 0, default: 0 }
+        discontinued: { type: boolean, default: false }
+    ProductUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        product_name: { type: string, minLength: 1, maxLength: 40 }
+        supplier_id: { type: integer }
+        category_id: { type: integer }
+        quantity_per_unit: { type: [string, "null"], maxLength: 20 }
+        unit_price: { type: number, minimum: 0 }
+        units_in_stock: { type: integer, minimum: 0 }
+        units_on_order: { type: integer, minimum: 0 }
+        reorder_level: { type: integer, minimum: 0 }
+        discontinued: { type: boolean }
+    Product:
+      allOf:
+        - $ref: "#/components/schemas/ProductCreate"
+        - type: object
+          required: [product_id, version]
+          properties:
+            product_id: { type: integer }
+            version: { type: integer, minimum: 1 }
+    ProductDetail:
+      allOf:
+        - $ref: "#/components/schemas/Product"
+        - type: object
+          properties:
+            category: { $ref: "#/components/schemas/Category" }
+            supplier: { $ref: "#/components/schemas/Supplier" }
+    ProductPage:
+      allOf:
+        - $ref: "#/components/schemas/PageMeta"
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/Product" } }
+    PageMeta:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
