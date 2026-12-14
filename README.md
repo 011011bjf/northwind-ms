@@ -79,7 +79,7 @@ ruff check .
 - el chequeo de copias compartidas (apartado siguiente) y sus propios tests;
 - la **prueba de punta a punta** de los tres servicios juntos (apartado «Pruebas entre servicios»).
 
-Las acciones de GitHub están fijadas por commit. El repositorio aún no tiene remoto, así que el flujo no se ha ejecutado en GitHub; sus pasos se han reproducido en local desde un entorno limpio.
+Las acciones de GitHub están fijadas por commit. El repositorio es privado y está en <https://github.com/011011bjf/northwind-ms>; el flujo se ejecutó el 2026-12-14 con los cinco trabajos en verde (los tres servicios, el chequeo de copias y la prueba de punta a punta). GitHub avisa de que las versiones fijadas de `checkout` y `setup-python` usan Node.js 20, que está en desuso: conviene actualizarlas a una versión más reciente, fijada también por commit.
 
 ### Pruebas entre servicios
 
