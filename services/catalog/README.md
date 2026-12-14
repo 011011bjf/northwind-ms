@@ -99,7 +99,7 @@ uvicorn app.main:create_app --factory --port 8000
 ## Docker
 
 ```bash
-docker build -t catalog:latest services/catalog
+docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t catalog:latest services/catalog
 docker run -d --name catalog --env-file <ruta-del-env-en-el-host> -p 8000:8000 catalog:latest
 ```
 

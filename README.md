@@ -56,7 +56,7 @@ Requisitos: Python 3.12, PostgreSQL, Redis y, para desplegar, Docker.
    ```
 3. **Orden de despliegue**: `catalog` y `customers` primero; `orders` después, con `CUSTOMERS_BASE_URL` y `CATALOG_BASE_URL` apuntando a ellos. En un contenedor esas direcciones no pueden ser `localhost`: son las del host (`http://<host>:8001` y `http://<host>:8000`).
 
-Despliegue con Docker (por servicio): `docker build -t <servicio>:latest services/<servicio>` y `docker run -d --name <servicio> --env-file <env-del-host> -p <puerto>:8000 <servicio>:latest`.
+Despliegue con Docker (por servicio, guía completa en [`docs/despliegue.md`](docs/despliegue.md)): `docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t <servicio>:latest services/<servicio>` y `docker run -d --name <servicio> --env-file <env-del-host> -p <puerto>:8000 <servicio>:latest`.
 
 ## Calidad
 
@@ -76,9 +76,25 @@ ruff check .
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta en cada `push` y `pull_request`:
 
 - por cada servicio: instalación desde el archivo de bloqueo (con hashes), `ruff check`, `pytest` con el umbral de cobertura y `pip-audit` de las dependencias de ejecución;
-- el chequeo de copias compartidas (siguiente apartado) y sus propios tests.
+- el chequeo de copias compartidas (apartado siguiente) y sus propios tests;
+- la **prueba de punta a punta** de los tres servicios juntos (apartado «Pruebas entre servicios»).
 
 Las acciones de GitHub están fijadas por commit. El repositorio aún no tiene remoto, así que el flujo no se ha ejecutado en GitHub; sus pasos se han reproducido en local desde un entorno limpio.
+
+### Pruebas entre servicios
+
+```bash
+python tools/e2e/run_e2e.py                                  # datos de muestra
+python tools/e2e/run_e2e.py --northwind-sql <ruta>.sql       # con el northwind.sql real (77/91/830)
+```
+
+Levanta PostgreSQL embebido, un Redis simulado y los **tres servicios reales** como procesos, aplica las migraciones, carga los datos y recorre los escenarios que cruzan servicios: creación de pedidos con el precio copiado de `catalog`, rechazo de clientes y productos inexistentes o descontinuados, la instantánea de precios cuando `catalog` cambia, la caída de `customers`, de `catalog` y de Redis, y la validación de las respuestas reales contra los contratos OpenAPI. No toca infraestructura real; tarda unos 40 s. Necesita las dependencias de desarrollo de un servicio (p. ej. `services/orders/requirements-dev.txt`).
+
+Para comprobar los servicios **ya desplegados** (solo lecturas, no crea nada):
+
+```bash
+python tools/smoke_deployed.py --catalog http://<host>:8000 --customers http://<host>:8001 --orders http://<host>:8002
+```
 
 ### Código copiado entre servicios
 
@@ -107,6 +123,7 @@ La **imagen base** está fijada por digest en cada `Dockerfile` (`python:3.12-sl
 
 | Dónde | Qué |
 |---|---|
+| [`docs/despliegue.md`](docs/despliegue.md) | Cómo construir, desplegar, verificar y volver atrás en el host de Docker |
 | [`.specify/memory/constitution.md`](.specify/memory/constitution.md) | Principios del proyecto (un servicio por responsabilidad, aislamiento de datos, configuración por entorno, contrato operativo mínimo) |
 | [`specs/001-product-catalog`](specs/001-product-catalog) | `catalog` |
 | [`specs/002-customers`](specs/002-customers) | `customers` |

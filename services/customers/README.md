@@ -99,7 +99,7 @@ uvicorn app.main:create_app --factory --port 8001
 ## Docker
 
 ```bash
-docker build -t customers:latest services/customers
+docker build --build-arg GIT_SHA=$(git rev-parse --short HEAD) -t customers:latest services/customers
 docker run -d --name customers --env-file <ruta-del-env-en-el-host> -p 8001:8000 customers:latest
 ```
 
