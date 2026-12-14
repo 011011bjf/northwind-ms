@@ -1,0 +1,131 @@
+# northwind-ms
+
+Microservicios FastAPI (Python 3.12) sobre el dataset **Northwind**, desarrollados con [Spec Kit](https://github.com/github/spec-kit): cada servicio tiene su especificación, plan, contrato OpenAPI y lista de tareas en `specs/`.
+
+## Servicios
+
+| Servicio | Responsabilidad | Puerto | Esquema / usuario | Datos iniciales | Depende de |
+|---|---|---|---|---|---|
+| [`catalog`](services/catalog) | Productos, categorías y proveedores | 8000 | `catalog` / `catalog_svc` | 77 productos, 8 categorías, 29 proveedores | — |
+| [`customers`](services/customers) | Clientes | 8001 | `customers` / `customers_svc` | 91 clientes | — |
+| [`orders`](services/orders) | Pedidos y sus líneas | 8002 | `orders` / `orders_svc` | 830 pedidos, 2 155 líneas | `customers`, `catalog` (REST) |
+
+Cada servicio tiene su propio README con operaciones, configuración, ejecución, despliegue y errores.
+
+```
+                  ┌───────────────────────── 192.168.254.50 (Docker) ──────────────────────────┐
+  cliente ──────▶ │  orders :8002 ───REST──▶ customers :8001      catalog :8000                │
+  (X-API-Key      │       │  └──────────REST──────────────────────────▶ │                      │
+   para escribir) └───────┼────────────────────────┼─────────────────────┼──────────────────────┘
+                          ▼                        ▼                     ▼
+            ┌──── PostgreSQL 192.168.254.10 ────────────────────────────────────┐   Redis 192.168.254.135
+            │  esquema orders   esquema customers   esquema catalog             │   (caché de listados,
+            └───────────────────────────────────────────────────────────────────┘    prefijo por servicio)
+```
+
+Cada servicio solo ve su propio esquema y su propio usuario de base de datos. **Ningún servicio lee tablas de otro**: `orders` consulta a los demás por su API pública. Por eso `orders` guarda `customer_id` y `product_id` como valores, sin claves foráneas entre esquemas.
+
+## Convenciones comunes
+
+Los tres servicios se comportan igual en esto, así que se documenta una vez:
+
+- **Lectura abierta, escritura con clave.** Cualquier `POST`, `PATCH`, `PUT` o `DELETE` exige la cabecera `X-API-Key` (valor de la variable `WRITE_API_KEY`). Se comprueba **antes** de leer el cuerpo, así que un JSON malformado sin clave da 401, no 422.
+- **Errores uniformes**, sin trazas ni credenciales:
+  `{"error": {"code": "...", "message": "...", "details": [{"field": "...", "message": "..."}]}}`
+- **Paginación**: `limit` 1–100 (20 por defecto) y `offset`; respuesta `{items, total, limit, offset}` con orden estable por identificador.
+- **Concurrencia optimista** (`catalog` y `customers`): `version` + `ETag` en las lecturas y `If-Match` obligatorio en `PATCH` (428 sin él, 412 si está desactualizado). `orders` no la necesita porque los pedidos no se modifican.
+- **Caché de listados en Redis** con TTL corto (30 s). Falla en abierto: si Redis se cae, el servicio sigue funcionando desde la base de datos. El detalle nunca se cachea.
+- **Salud**: `GET /health` (liveness, no toca dependencias) y `GET /health/ready` (readiness: PostgreSQL obligatorio, Redis solo informado).
+- **Caída de PostgreSQL**: 503 `database_unavailable` con `Retry-After: 5` y mensaje genérico; el proceso no se cae y se recupera solo.
+- **Configuración solo por variables de entorno**; el servicio no arranca si falta una obligatoria. En git solo hay `.env.example` con valores ficticios.
+- **Carga inicial idempotente** desde `northwind.sql` con `python -m app.seed --file <ruta>`. Solo se extraen los `INSERT` de las tablas de cada servicio.
+
+> **Nunca ejecutes `northwind.sql` completo.** Contiene `DROP TABLE` de todas las tablas de Northwind.
+
+## Puesta en marcha
+
+Requisitos: Python 3.12, PostgreSQL, Redis y, para desplegar, Docker.
+
+1. **Un administrador prepara la base de datos**, una vez por servicio (esquema, usuario y privilegios solo sobre su esquema). El SQL de ejemplo está en el README de cada servicio.
+2. **Cada servicio**, desde su carpeta:
+   ```bash
+   pip install -e ".[dev]"
+   python -m alembic upgrade head
+   python -m app.seed --file "$NORTHWIND_SQL_PATH"
+   uvicorn app.main:create_app --factory --port <puerto>
+   ```
+3. **Orden de despliegue**: `catalog` y `customers` primero; `orders` después, con `CUSTOMERS_BASE_URL` y `CATALOG_BASE_URL` apuntando a ellos. En un contenedor esas direcciones no pueden ser `localhost`: son las del host (`http://<host>:8001` y `http://<host>:8000`).
+
+Despliegue con Docker (por servicio): `docker build -t <servicio>:latest services/<servicio>` y `docker run -d --name <servicio> --env-file <env-del-host> -p <puerto>:8000 <servicio>:latest`.
+
+## Calidad
+
+```bash
+cd services/<servicio>
+pip install --require-hashes -r requirements-dev.txt
+pytest          # cobertura mínima exigida: 80 %
+ruff check .
+```
+
+- Los tests de integración usan un PostgreSQL embebido (`pgserver`) o el que indique `TEST_DATABASE_URL`, **cuyo nombre debe contener `test`** porque los tests recrean el esquema.
+- Cada servicio tiene un test de **paridad con su contrato OpenAPI**: las operaciones, los códigos de respuesta, los límites de los parámetros y los cuerpos de la app deben coincidir con `specs/<feature>/contracts/openapi.yaml`.
+- `orders` valida las respuestas simuladas de `customers` y `catalog` contra **sus** contratos, de modo que un cambio incompatible en un servicio rompe el test del consumidor.
+
+### Integración continua
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta en cada `push` y `pull_request`:
+
+- por cada servicio: instalación desde el archivo de bloqueo (con hashes), `ruff check`, `pytest` con el umbral de cobertura y `pip-audit` de las dependencias de ejecución;
+- el chequeo de copias compartidas (siguiente apartado) y sus propios tests.
+
+Las acciones de GitHub están fijadas por commit. El repositorio aún no tiene remoto, así que el flujo no se ha ejecutado en GitHub; sus pasos se han reproducido en local desde un entorno limpio.
+
+### Código copiado entre servicios
+
+El Principio I prohíbe importar código de un servicio en otro, así que `cache.py`, `errors.py`, `security.py`, `db.py`, `concurrency.py`, `routers/health.py`, el analizador de `INSERT` de `seed.py`, los archivos de Alembic y los de contenedor (`Dockerfile`, `.dockerignore`) existen como **copias**. Para que un arreglo aplicado en un servicio y olvidado en otro no pase inadvertido:
+
+```bash
+python tools/check_shared_modules.py
+```
+
+Compara las copias ignorando el nombre del servicio y los números `FR-nnn`, y falla mostrando el `diff` si alguna se desvía. Las diferencias legítimas (por ejemplo, `dependency_unavailable` en `orders`) están registradas con su motivo en `ALLOWED_EXTRAS`. Si cambias uno de esos archivos, **aplica el mismo cambio en los tres servicios**.
+
+## Actualizar dependencias e imagen base
+
+Lo único que se edita a mano es la sección `dependencies` de cada `pyproject.toml`. Los archivos `requirements.txt` y `requirements-dev.txt` los genera [`uv`](https://docs.astral.sh/uv/) con hashes y son válidos en Windows y Linux:
+
+```bash
+python tools/update_locks.py              # vuelve a resolver
+python tools/update_locks.py --upgrade    # sube a las últimas versiones permitidas
+```
+
+Después: revisa el `diff`, ejecuta `pytest` y `ruff check .` en cada servicio y haz commit de los `.txt`.
+
+La **imagen base** está fijada por digest en cada `Dockerfile` (`python:3.12-slim@sha256:…`). Para actualizarla, consulta el digest actual de la etiqueta en Docker Hub (`docker buildx imagetools inspect python:3.12-slim`), cámbialo **en los tres Dockerfile a la vez** (el chequeo de copias lo exige) y reconstruye las imágenes.
+
+## Documentación y proceso
+
+| Dónde | Qué |
+|---|---|
+| [`.specify/memory/constitution.md`](.specify/memory/constitution.md) | Principios del proyecto (un servicio por responsabilidad, aislamiento de datos, configuración por entorno, contrato operativo mínimo) |
+| [`specs/001-product-catalog`](specs/001-product-catalog) | `catalog` |
+| [`specs/002-customers`](specs/002-customers) | `customers` |
+| [`specs/003-orders`](specs/003-orders) | `orders` |
+
+Cada carpeta de `specs/` contiene `spec.md` (qué y por qué), `plan.md` y `research.md` (decisiones), `data-model.md`, `contracts/openapi.yaml`, `quickstart.md` (escenarios de validación), `tasks.md` (tareas con su estado) y `checklists/`.
+
+El flujo de trabajo es el de Spec Kit: `/speckit-constitution` → `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`.
+
+## Estado
+
+Los tres servicios están implementados, probados y desplegados en 192.168.254.50. Cada `tasks.md` recoge los resultados de la validación en el despliegue, incluidas las pruebas de caída de PostgreSQL, Redis y de los servicios consumidos.
+
+## Decisiones pendientes (comunes a los tres servicios)
+
+No bloquean el uso en una red interna de pruebas, pero hay que resolverlas antes de exponer los servicios:
+
+- **Sin límite de peticiones.**
+- **Sin TLS**: la `X-API-Key` viaja en claro si no hay un proxy con TLS delante.
+- **`/docs` y `/openapi.json` públicos.**
+- **Lectura abierta de datos personales**: `customers` y los datos de destino de `orders` exponen nombres, direcciones y teléfonos.
+- **Sin credencial entre servicios**: `orders` consulta a `customers` y `catalog` sin autenticarse.
