@@ -80,7 +80,7 @@ Sustituir `$BASE` por `http://192.168.254.50:8002` y `$KEY` por el valor de `WRI
 | 5 | `GET $BASE/orders/10248` | 200 con cabecera, 3 líneas ordenadas por producto, `line_amount` y `total_amount` | FR-002 |
 | 6 | `GET $BASE/orders/99999` y `GET $BASE/orders/99999999999` | 404 con mensaje de error | FR-002 |
 | 7 | `POST $BASE/orders` sin `X-API-Key` | 401, nada se crea | FR-010 |
-| 8 | `POST $BASE/orders` con clave, `{"customer_id":"alfki","lines":[{"product_id":1,"quantity":2},{"product_id":2,"quantity":1,"discount":0.1}]}` | 201 con `Location`, número 11078 o mayor, `customer_id` = `ALFKI`, `order_date` = hoy, `shipped_date` nula, precios iguales a los vigentes en `catalog` (comparar con `GET http://192.168.254.50:8000/products/1`) y total correcto | FR-003, FR-006 |
+| 8 | `POST $BASE/orders` con clave, `{"customer_id":"alfki","lines":[{"product_id":3,"quantity":2},{"product_id":4,"quantity":1,"discount":0.1}]}` | 201 con `Location`, número 11078 o mayor, `customer_id` = `ALFKI`, `order_date` = hoy, `shipped_date` nula, precios iguales a los vigentes en `catalog` (comparar con `GET http://192.168.254.50:8000/products/3` y `/products/4`) y total correcto | FR-003, FR-006 |
 | 9 | `GET` del pedido creado y del listado | Aparece con sus líneas y el mismo total; el listado lo refleja de inmediato | FR-002, FR-013 |
 | 10 | `POST` con `customer_id` inexistente (`ZZZZZ`) | 422 con detalle en `customer_id`; no se crea nada | FR-004 |
 | 11 | `POST` con un producto inexistente (`99999`) | 422 con detalle en `lines.0.product_id`; no se crea nada | FR-005 |
@@ -94,7 +94,7 @@ Sustituir `$BASE` por `http://192.168.254.50:8002` y `$KEY` por el valor de `WRI
 | 19 | Hacer inaccesible PostgreSQL y llamar `GET /orders` y `POST /orders` | 503 `database_unavailable` con `Retry-After`, sin traza ni credenciales; el contenedor sigue vivo | FR-012, SC-008 |
 | 20 | Con PostgreSQL inaccesible, `GET /health` y `GET /health/ready`; luego devolverlo | `/health` 200 y `/health/ready` 503; al volver PostgreSQL, `/health/ready` da 200 y `GET /orders` funciona sin reiniciar | FR-012, SC-008 |
 
-Los escenarios 8, 11 y 12 usan datos reales de `catalog`; si se cambió algún producto, ajustar los números. Los pedidos creados en la validación quedan en la base de datos (no se pueden borrar desde el servicio).
+Los escenarios 8, 11 y 12 usan datos reales de `catalog`: los productos 3 y 4 están activos y el 5 está descontinuado (en este catálogo también lo están el 1, el 2 y el 9, entre otros). Si se cambió algún producto, ajustar los números. Los pedidos creados en la validación quedan en la base de datos (no se pueden borrar desde el servicio).
 
 ## 5. Latencia (SC-002 y SC-003)
 

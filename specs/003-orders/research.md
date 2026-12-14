@@ -29,9 +29,9 @@ aquí se recogen las que cambian o son propias de este servicio.
 
 ## 4. Fechas
 
-- **Decision**: `order_date` obligatoria; `required_date` y `shipped_date` opcionales. CHECK en base de datos: `required_date >= order_date` y `shipped_date >= order_date` cuando existen. La fecha de pedido al crear es la fecha UTC del servidor; el cuerpo de creación no admite `order_date` ni `shipped_date` (el formato de fecha es `YYYY-MM-DD`).
+- **Decision**: `order_date` obligatoria; `required_date` y `shipped_date` opcionales. CHECK en base de datos: `required_date >= order_date` y `shipped_date >= order_date` cuando existen. La fecha de pedido al crear es el día actual en la zona horaria del negocio (`BUSINESS_TIMEZONE`, UTC por defecto; en este despliegue `America/Bogota`), de modo que `required_date` de «hoy» sigue siendo válida por la tarde-noche en zonas al oeste de UTC; el cuerpo de creación no admite `order_date` ni `shipped_date` (el formato de fecha es `YYYY-MM-DD`).
 - **Verificado contra el archivo real**: las 830 filas tienen `order_date` y `required_date`; 21 no tienen `shipped_date`; ninguna fecha de envío ni requerida es anterior a la de pedido, así que los CHECK admiten todos los datos históricos.
-- **Rationale**: simple y suficiente; sin zona horaria de usuario no hay una «fecha local» mejor que la del servidor.
+- **Rationale**: simple y suficiente; no hay zona horaria por usuario, así que se usa una única zona del negocio configurable.
 
 ## 5. Destino de envío
 

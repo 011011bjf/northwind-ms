@@ -11,7 +11,7 @@ se conservan.
 |-------|------|--------|
 | order_id | integer, PK, secuencia | generado al crear; la secuencia continúa tras el máximo cargado (11 077) |
 | customer_id | varchar(5) | obligatorio; cinco caracteres alfanuméricos en mayúsculas; el cliente debe existir al crear (consulta a `customers`); sin clave foránea. Restricción de base de datos: `^[A-Z0-9]{5}$` |
-| order_date | date | obligatorio; al crear, la fecha UTC del servidor |
+| order_date | date | obligatorio; al crear, el día actual en la zona horaria del negocio (`BUSINESS_TIMEZONE`) |
 | required_date | date | opcional; no anterior a `order_date` (CHECK) |
 | shipped_date | date | opcional; vacía en pedidos nuevos; no anterior a `order_date` (CHECK); solo los pedidos cargados la tienen |
 | freight | numeric(10,2) | obligatorio, entre 0 y 99 999 999,99, por defecto 0 |
