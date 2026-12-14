@@ -2,6 +2,10 @@
 # Para actualizarla, ver el README de la raíz («Actualizar dependencias e imagen base»).
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
+# Revisión de git con la que se construyó la imagen (docker build --build-arg GIT_SHA=...).
+ARG GIT_SHA=desconocida
+LABEL org.opencontainers.image.revision=$GIT_SHA
+
 ENV PYTHONDONTWRITEBYTECODE=1     PYTHONUNBUFFERED=1     PYTHONPATH=/srv/catalog
 
 WORKDIR /srv/catalog
