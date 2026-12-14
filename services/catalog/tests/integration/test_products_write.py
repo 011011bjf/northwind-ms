@@ -38,6 +38,14 @@ def test_unauthorized_wins_over_validation_errors(client):
     assert client.post("/products", json={"nope": 1}).status_code == 401
 
 
+def test_unauthorized_wins_even_over_a_malformed_body(client, write_headers):
+    malformed = {"Content-Type": "application/json"}
+    assert client.post("/products", content="{no es json", headers=malformed).status_code == 401
+    assert client.post("/categories", content="{no es json", headers=malformed).status_code == 401
+    assert client.patch("/suppliers/1", content="{no es json", headers=malformed).status_code == 401
+    assert client.post("/products", content="{no es json", headers={**malformed, **write_headers}).status_code == 422
+
+
 def test_update_without_key_is_401_and_changes_nothing(client, make_product, db_session):
     product = make_product("Chai")
     response = client.patch(f"/products/{product.product_id}", json={"unit_price": 99}, headers={"If-Match": '"1"'})

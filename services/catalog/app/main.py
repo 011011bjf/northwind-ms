@@ -7,6 +7,7 @@ from app.config import Settings, get_settings
 from app.db import build_engine, build_session_factory
 from app.errors import register_error_handlers
 from app.routers import categories, health, products, suppliers
+from app.security import install_write_key_guard
 
 
 def create_app(settings: Settings | None = None, cache: ListCache | None = None) -> FastAPI:
@@ -24,6 +25,7 @@ def create_app(settings: Settings | None = None, cache: ListCache | None = None)
     )
 
     register_error_handlers(app)
+    install_write_key_guard(app)
     app.include_router(health.router)
     app.include_router(products.router)
     app.include_router(categories.router)
