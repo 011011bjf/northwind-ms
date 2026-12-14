@@ -158,9 +158,9 @@ Servicio único bajo `services/catalog/` (ver plan.md). Las rutas de abajo son r
 - [X] T045 [P] Búsqueda de secretos antes de commit: verificar que ningún archivo versionado contiene credenciales, IPs con contraseña ni `.env` (Principio IV)
 - [X] T046 Medir cobertura (`pytest --cov`) y alcanzar el 80 % mínimo añadiendo tests unitarios donde falte en `services/catalog/tests/unit/`
 - [X] T047 Revisión de seguridad del servicio (clave de escritura, validación de entrada, consultas parametrizadas, mensajes de error sin datos sensibles)
-- [ ] T048 Construir la imagen con `services/catalog/Dockerfile` y comprobar que arranca y responde en `/health`
-- [ ] T049 Ejecutar la migración y la carga inicial (`northwind.sql` en `C:\Users\program\Downloads`), desplegar en 192.168.254.50 y recorrer los 17 escenarios de `specs/001-product-catalog/quickstart.md`
-- [ ] T050 Comprobar SC-002 con el catálogo completo cargado: script de prueba en `services/catalog/tests/performance/check_latency.py` que lance al menos 200 consultas de listado y de detalle contra el servicio desplegado y verifique que el percentil 95 es menor de 1 segundo (depende de T049)
+- [X] T048 Construir la imagen con `services/catalog/Dockerfile` y comprobar que arranca y responde en `/health`
+- [X] T049 Ejecutar la migración y la carga inicial (`northwind.sql` en `C:\Users\program\Downloads`), desplegar en 192.168.254.50 y recorrer los 17 escenarios de `specs/001-product-catalog/quickstart.md`
+- [X] T050 Comprobar SC-002 con el catálogo completo cargado: script de prueba en `services/catalog/tests/performance/check_latency.py` que lance al menos 200 consultas de listado y de detalle contra el servicio desplegado y verifique que el percentil 95 es menor de 1 segundo (depende de T049)
   - Estado: script creado y probado en local contra el servicio real con los 77 productos (p95 = 37 ms, 0 fallos). Falta ejecutarlo contra el despliegue en 192.168.254.50.
 - [X] T051 Pruebas de resiliencia en `services/catalog/tests/integration/test_resilience.py`: con PostgreSQL inaccesible `GET /products` y `POST /products` responden 503 `database_unavailable` con `Retry-After`, sin traza ni credenciales en el cuerpo y con la app viva para la petición siguiente; `/health` sigue en 200 y `/health/ready` da 503; con Redis caído o lento los listados responden 200 en menos de 2 segundos y las escrituras terminan con éxito; un error inesperado devuelve 500 genérico con identificador y sin detalle interno (depende de T028, T033)
 

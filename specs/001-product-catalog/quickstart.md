@@ -40,7 +40,7 @@ Esperado: unitarios, integración y contrato en verde.
 
 ```bash
 cd services/catalog
-alembic upgrade head
+python -m alembic upgrade head
 python -m app.seed --file "$NORTHWIND_SQL_PATH"
 ```
 
