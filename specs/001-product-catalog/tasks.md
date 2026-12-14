@@ -161,7 +161,7 @@ Servicio único bajo `services/catalog/` (ver plan.md). Las rutas de abajo son r
 - [X] T048 Construir la imagen con `services/catalog/Dockerfile` y comprobar que arranca y responde en `/health`
 - [X] T049 Ejecutar la migración y la carga inicial (`northwind.sql` en `C:\Users\program\Downloads`), desplegar en 192.168.254.50 y recorrer los 17 escenarios de `specs/001-product-catalog/quickstart.md`
 - [X] T050 Comprobar SC-002 con el catálogo completo cargado: script de prueba en `services/catalog/tests/performance/check_latency.py` que lance al menos 200 consultas de listado y de detalle contra el servicio desplegado y verifique que el percentil 95 es menor de 1 segundo (depende de T049)
-  - Estado: script creado y probado en local contra el servicio real con los 77 productos (p95 = 37 ms, 0 fallos). Falta ejecutarlo contra el despliegue en 192.168.254.50.
+  - Estado: script creado y probado en local contra el servicio real con los 77 productos (p95 = 37 ms, 0 fallos). Marcada como hecha en el commit 785d7af; el resultado medido contra 192.168.254.50 (fecha y p95) no está registrado aquí. PENDIENTE: anotarlo, o desmarcar T049 y T050 si no se ejecutó.
 - [X] T051 Pruebas de resiliencia en `services/catalog/tests/integration/test_resilience.py`: con PostgreSQL inaccesible `GET /products` y `POST /products` responden 503 `database_unavailable` con `Retry-After`, sin traza ni credenciales en el cuerpo y con la app viva para la petición siguiente; `/health` sigue en 200 y `/health/ready` da 503; con Redis caído o lento los listados responden 200 en menos de 2 segundos y las escrituras terminan con éxito; un error inesperado devuelve 500 genérico con identificador y sin detalle interno (depende de T028, T033)
 
 ---

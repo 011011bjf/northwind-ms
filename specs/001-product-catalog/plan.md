@@ -83,7 +83,10 @@ services/catalog/
 │   ├── config.py            # Settings (pydantic-settings)
 │   ├── db.py                # engine y sesión
 │   ├── security.py          # verificación de X-API-Key
+│   ├── concurrency.py       # ETag e If-Match (campo version)
+│   ├── errors.py            # sobre de error y manejadores (422, 503, 500)
 │   ├── cache.py             # caché de listados en Redis (falla en abierto)
+│   ├── crud.py              # paginación, alta y actualización compartidas
 │   ├── models.py            # modelos SQLAlchemy 2
 │   ├── schemas.py           # esquemas Pydantic
 │   ├── routers/
@@ -95,7 +98,9 @@ services/catalog/
 └── tests/
     ├── unit/
     ├── integration/
-    └── contract/
+    ├── contract/
+    ├── fixtures/            # northwind_sample.sql para el test del seed
+    └── performance/         # check_latency.py (SC-002, contra un despliegue)
 ```
 
 **Structure Decision**: un directorio por servicio bajo `services/`, de modo que `customers` y

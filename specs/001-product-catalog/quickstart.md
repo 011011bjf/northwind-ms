@@ -31,10 +31,15 @@ El servicio no arranca si falta alguna de las obligatorias.
 
 ```bash
 cd services/catalog
+pip install -e ".[dev]"
 pytest
 ```
 
-Esperado: unitarios, integración y contrato en verde.
+Esperado: unitarios, integración y contrato en verde, con cobertura mínima del 80 %.
+
+- Sin `TEST_DATABASE_URL`, los tests de integración usan un PostgreSQL embebido temporal.
+- Si se define, el nombre de la base DEBE contener `test`: los tests borran y recrean el esquema `catalog`, y el conftest se niega a ejecutarse contra cualquier otra base.
+- Si se define `NORTHWIND_SQL_PATH`, se activa además un test opcional que carga el `northwind.sql` real (8, 29 y 77 filas).
 
 ## 2. Migraciones y carga inicial
 

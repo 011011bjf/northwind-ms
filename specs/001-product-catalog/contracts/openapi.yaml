@@ -32,8 +32,8 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Offset" }
-        - { name: category_id, in: query, schema: { type: integer } }
-        - { name: supplier_id, in: query, schema: { type: integer } }
+        - { name: category_id, in: query, schema: { type: integer, minimum: 1, maximum: 32767 } }
+        - { name: supplier_id, in: query, schema: { type: integer, minimum: 1, maximum: 32767 } }
         - { name: discontinued, in: query, schema: { type: boolean } }
       responses:
         "500": { $ref: "#/components/responses/InternalError" }
@@ -65,7 +65,7 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
   /products/{product_id}:
     parameters:
-      - { name: product_id, in: path, required: true, schema: { type: integer } }
+      - { name: product_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     get:
       summary: Consultar producto
       responses:
@@ -78,6 +78,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProductDetail" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     patch:
       summary: Actualizar producto (parcial)
       security: [{ ApiKey: [] }]
@@ -116,6 +117,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CategoryPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       summary: Crear categoría
       security: [{ ApiKey: [] }]
@@ -138,7 +140,7 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
   /categories/{category_id}:
     parameters:
-      - { name: category_id, in: path, required: true, schema: { type: integer } }
+      - { name: category_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     get:
       summary: Consultar categoría
       responses:
@@ -151,6 +153,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Category" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     patch:
       summary: Actualizar categoría (parcial)
       security: [{ ApiKey: [] }]
@@ -191,6 +194,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SupplierPage" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       summary: Crear proveedor
       security: [{ ApiKey: [] }]
@@ -212,7 +216,7 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
   /suppliers/{supplier_id}:
     parameters:
-      - { name: supplier_id, in: path, required: true, schema: { type: integer } }
+      - { name: supplier_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
     get:
       summary: Consultar proveedor
       responses:
@@ -225,6 +229,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Supplier" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     patch:
       summary: Actualizar proveedor (parcial)
       security: [{ ApiKey: [] }]

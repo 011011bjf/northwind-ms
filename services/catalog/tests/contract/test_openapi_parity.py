@@ -41,3 +41,12 @@ def test_write_operations_declare_the_error_codes_the_service_returns():
         assert {"401", "422", "503", "500"} <= set(contract[path]["post"]["responses"])
     for path in ("/products/{product_id}", "/categories/{category_id}", "/suppliers/{supplier_id}"):
         assert {"401", "404", "412", "428", "503"} <= set(contract[path]["patch"]["responses"])
+
+
+def test_contract_declares_validation_error_wherever_the_app_does():
+    app_paths = _app().openapi()["paths"]
+    for path, item in load_spec()["paths"].items():
+        for method, operation in item.items():
+            if method not in HTTP_METHODS or "422" not in app_paths[path][method]["responses"]:
+                continue
+            assert "422" in operation["responses"], f"{method.upper()} {path} no declara 422"
