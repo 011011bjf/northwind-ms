@@ -13,7 +13,7 @@ from sqlalchemy import exc as sa_exc
 from app.cache import ListCache, build_redis_client
 from app.clients import Upstreams
 from app.config import Settings
-from app.db import get_session
+from app.db import build_engine, build_session_factory, get_session
 from app.main import create_app
 from tests.fakes import FakeServices
 
@@ -338,3 +338,38 @@ def test_services_recover_without_restarting(upstream_app, write_headers):
         assert client.post("/orders", json=ORDER, headers=write_headers).status_code == 503
         fake.mode["catalog"] = "ok"
         assert client.post("/orders", json=ORDER, headers=write_headers).status_code == 201
+
+
+# ---------- Pool de conexiones agotado ----------
+
+
+def test_a_saturated_pool_answers_503_within_the_connect_timeout(settings, db_engine):
+    """Con todas las conexiones ocupadas, esperar una libre no puede durar los 30 s por defecto."""
+    app = create_app(settings, ListCache(None, 30), _upstreams())
+    small = build_engine(settings.database_url, 1, pool_size=1, max_overflow=0)
+    app.state.engine = small
+    app.state.session_factory = build_session_factory(small)
+    held = small.connect()  # ocupa la única conexión del pool
+    try:
+        with TestClient(app) as client:
+            started = time.monotonic()
+            reads = client.get("/orders")
+            ready = client.get("/health/ready")
+            elapsed = time.monotonic() - started
+        _assert_clean_503(reads)
+        assert ready.status_code == 503
+        assert elapsed < 5, f"con el pool agotado tardó {elapsed:.2f}s"
+    finally:
+        held.close()
+
+
+def test_the_pool_recovers_when_a_connection_is_released(settings, db_engine):
+    app = create_app(settings, ListCache(None, 30), _upstreams())
+    small = build_engine(settings.database_url, 1, pool_size=1, max_overflow=0)
+    app.state.engine = small
+    app.state.session_factory = build_session_factory(small)
+    held = small.connect()
+    with TestClient(app) as client:
+        _assert_clean_503(client.get("/orders"))
+        held.close()
+        assert client.get("/orders").status_code == 200

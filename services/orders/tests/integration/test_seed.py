@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.models import Order, OrderLine
 from app.seed import load_northwind, parse_northwind_sql
@@ -52,7 +53,7 @@ def test_a_failure_leaves_nothing_loaded(db_session, parsed):
     broken = {"orders": parsed["orders"], "order_lines": parsed["order_lines"] + [
         {"order_id": 99999, "product_id": 1, "unit_price": 1, "quantity": 1, "discount": 0}
     ]}
-    with pytest.raises(Exception):
+    with pytest.raises(IntegrityError):
         load_northwind(db_session, broken)  # la última línea no tiene pedido: viola la clave foránea
     assert _counts(db_session) == (0, 0)
 

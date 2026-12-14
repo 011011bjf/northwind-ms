@@ -106,3 +106,8 @@ def test_second_listing_comes_from_the_cache(client, sample, fake_redis):
 def test_reads_do_not_need_the_write_key(client, sample):
     assert client.get("/customers").status_code == 200
     assert client.get("/customers/ALFKI").status_code == 200
+
+
+def test_non_ascii_look_alike_of_an_existing_code_is_not_found(client, sample):
+    for encoded in ("alfk%C4%B1", "ALFK%C4%B0", "ABC%C3%9F"):  # alfkı, ALFKİ, ABCß
+        assert client.get(f"/customers/{encoded}").status_code == 404

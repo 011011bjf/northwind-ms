@@ -7,7 +7,7 @@ from app import schemas
 from app.config import Settings
 
 # 02:00 UTC del 15 de diciembre = 21:00 del 14 en Bogotá (UTC-5)
-LATE_EVENING_UTC = dt.datetime(2026, 12, 15, 2, 0, tzinfo=dt.timezone.utc)
+LATE_EVENING_UTC = dt.datetime(2026, 12, 15, 2, 0, tzinfo=dt.UTC)
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +33,7 @@ def test_today_follows_the_business_timezone(monkeypatch):
 
 
 def test_a_timezone_ahead_of_utc_moves_the_date_forward(monkeypatch):
-    _freeze(monkeypatch, dt.datetime(2026, 12, 14, 20, 0, tzinfo=dt.timezone.utc))
+    _freeze(monkeypatch, dt.datetime(2026, 12, 14, 20, 0, tzinfo=dt.UTC))
     schemas.set_business_timezone("Asia/Tokyo")
     assert schemas.today() == dt.date(2026, 12, 15)
 

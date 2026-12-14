@@ -1,4 +1,3 @@
-import fakeredis
 import redis
 
 from app.cache import ListCache

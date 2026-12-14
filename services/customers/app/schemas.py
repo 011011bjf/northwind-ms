@@ -18,8 +18,14 @@ CUSTOMER_ID_PATTERN = re.compile(r"^[A-Z0-9]{5}$")
 
 
 def normalize_customer_id(value: str) -> str:
-    """Código en mayúsculas y sin espacios en los extremos."""
-    return value.strip().upper()
+    """Código sin espacios en los extremos y, si es ASCII, en mayúsculas.
+
+    `str.upper()` convierte algunas letras no ASCII en ASCII ('ß' -> 'SS', 'ı' -> 'I'): sin esta
+    guarda, 'ABCß' se aceptaría como el código 'ABCSS'. Un valor con caracteres no ASCII se deja
+    tal cual y falla el patrón de cinco caracteres alfanuméricos ASCII.
+    """
+    cleaned = value.strip()
+    return cleaned.upper() if cleaned.isascii() else cleaned
 
 
 def _clean_customer_id(value: object) -> object:

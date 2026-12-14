@@ -5,6 +5,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 import redis
@@ -26,6 +27,18 @@ def build_redis_client(url: str, timeout_seconds: float) -> redis.Redis:
         socket_timeout=timeout_seconds,
         decode_responses=True,
     )
+
+
+@dataclass(frozen=True)
+class Lookup:
+    """Resultado de consultar la caché.
+
+    `key` es la clave de ESTA consulta, con la generación que se leyó al consultar; hay que usarla
+    tal cual al guardar (`store`). `None` significa que la caché no se puede usar ahora.
+    """
+
+    key: str | None
+    value: dict | None
 
 
 class ListCache:
@@ -60,22 +73,33 @@ class ListCache:
         ).hexdigest()[:32]
         return f"{_PREFIX}:list:{resource}:g{self._generation(resource)}:{digest}"
 
-    def get(self, resource: str, params: dict[str, Any]) -> dict | None:
+    def lookup(self, resource: str, params: dict[str, Any]) -> Lookup:
+        """Busca el listado y devuelve también la clave con la que hay que guardarlo.
+
+        La generación se lee UNA sola vez. Si otro cliente escribe e invalida mientras este
+        construye el listado desde la base de datos, el listado (posiblemente viejo) se guarda
+        bajo la generación anterior, que ya nadie consulta, y no bajo la nueva.
+        """
         if not self._usable():
-            return None
+            return Lookup(None, None)
         try:
-            raw = self._client.get(self._key(resource, params))
-            return json.loads(raw) if raw else None
+            key = self._key(resource, params)
+            raw = self._client.get(key)
+            return Lookup(key, json.loads(raw) if raw else None)
         except (redis.RedisError, OSError, ValueError) as exc:
             self._trip()
             logger.warning("Caché no disponible al leer (%s); se usa la base de datos", type(exc).__name__)
-            return None
+            return Lookup(None, None)
 
-    def set(self, resource: str, params: dict[str, Any], value: dict) -> None:
-        if not self._usable():
+    def get(self, resource: str, params: dict[str, Any]) -> dict | None:
+        return self.lookup(resource, params).value
+
+    def store(self, key: str | None, value: dict) -> None:
+        """Guarda un listado bajo la clave que devolvió `lookup`; sin clave o sin caché, no hace nada."""
+        if key is None or not self._usable():
             return
         try:
-            self._client.set(self._key(resource, params), json.dumps(value), ex=self._ttl)
+            self._client.set(key, json.dumps(value), ex=self._ttl)
         except (redis.RedisError, OSError, ValueError) as exc:
             self._trip()
             logger.warning("Caché no disponible al escribir (%s)", type(exc).__name__)

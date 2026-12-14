@@ -37,7 +37,7 @@ def test_rejects_invalid_key():
 
 
 def test_rejects_non_ascii_key_without_error():
-    assert _client().post("/write", headers={"X-API-Key": "clavé".encode("utf-8")}).status_code == 401
+    assert _client().post("/write", headers={"X-API-Key": "clavé".encode()}).status_code == 401
 
 
 # ---------- La clave se comprueba antes de leer el cuerpo ----------

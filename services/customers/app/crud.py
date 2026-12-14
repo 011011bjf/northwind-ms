@@ -29,11 +29,11 @@ def cached_page(
     cache: ListCache, resource: str, params: dict[str, Any], build: Callable[[], dict]
 ) -> dict:
     """Devuelve el listado desde la caché o lo construye y lo guarda."""
-    hit = cache.get(resource, params)
-    if hit is not None:
-        return hit
+    found = cache.lookup(resource, params)
+    if found.value is not None:
+        return found.value
     page = build()
-    cache.set(resource, params, page)
+    cache.store(found.key, page)  # con la clave de la consulta: ver ListCache.lookup
     return page
 
 

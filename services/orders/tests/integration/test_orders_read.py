@@ -63,7 +63,7 @@ def test_customer_filter_ignores_case(client, sample):
     assert client.get("/orders", params={"customer_id": "HANAR"}).json()["total"] == 1
 
 
-@pytest.mark.parametrize("value", ["VIN", "VINETX", "VIN-T", "%%%%%", " VINET ", ""])
+@pytest.mark.parametrize("value", ["VIN", "VINETX", "VIN-T", "%%%%%", " VINET ", "", "VINßT", "vinetı"])
 def test_malformed_customer_filter_is_422(client, sample, value):
     assert client.get("/orders", params={"customer_id": value}).status_code == 422
 

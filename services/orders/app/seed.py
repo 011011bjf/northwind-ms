@@ -40,43 +40,52 @@ def _date(value: Any) -> dt.date | None:
     return None if value is None else dt.date.fromisoformat(value)
 
 
+def _skip_whitespace(sql: str, pos: int) -> int:
+    while pos < len(sql) and sql[pos] in " \t\r\n":
+        pos += 1
+    return pos
+
+
+def _read_string(sql: str, pos: int, table: str) -> tuple[str, int]:
+    """Lee un literal 'texto' (con '' como comilla escapada); `pos` apunta a la comilla de apertura."""
+    pos += 1
+    chunk: list[str] = []
+    while True:
+        if pos >= len(sql):
+            raise ValueError(f"{table}: cadena de texto sin cerrar")
+        if sql[pos] != "'":
+            chunk.append(sql[pos])
+            pos += 1
+        elif sql[pos + 1 : pos + 2] == "'":
+            chunk.append("'")
+            pos += 2
+        else:
+            return "".join(chunk), pos + 1
+
+
+def _read_scalar(sql: str, pos: int, table: str) -> tuple[Any, int]:
+    """Lee un valor: texto entre comillas, NULL o número."""
+    if sql[pos] == "'":
+        return _read_string(sql, pos, table)
+    if sql.startswith("NULL", pos):
+        return None, pos + 4
+    match = _NUMBER_RE.match(sql, pos)
+    if not match:
+        raise ValueError(f"{table}: valor no reconocido en la posición {pos}")
+    token = match.group()
+    return (Decimal(token) if re.search(r"[.eE]", token) else int(token)), match.end()
+
+
 def _read_values(sql: str, pos: int, table: str) -> tuple[list[Any], int]:
     """Lee `v1, v2, ... );` desde `pos` (justo después del paréntesis de apertura)."""
     values: list[Any] = []
-    n = len(sql)
     while True:
-        while pos < n and sql[pos] in " \t\r\n":
-            pos += 1
-        if pos >= n:
+        pos = _skip_whitespace(sql, pos)
+        if pos >= len(sql):
             raise ValueError(f"{table}: sentencia INSERT sin terminar")
-        if sql[pos] == "'":
-            pos += 1
-            chunk: list[str] = []
-            while True:
-                if pos >= n:
-                    raise ValueError(f"{table}: cadena de texto sin cerrar")
-                if sql[pos] == "'":
-                    if sql[pos + 1 : pos + 2] == "'":
-                        chunk.append("'")
-                        pos += 2
-                        continue
-                    pos += 1
-                    break
-                chunk.append(sql[pos])
-                pos += 1
-            values.append("".join(chunk))
-        elif sql.startswith("NULL", pos):
-            values.append(None)
-            pos += 4
-        else:
-            match = _NUMBER_RE.match(sql, pos)
-            if not match:
-                raise ValueError(f"{table}: valor no reconocido en la posición {pos}")
-            token = match.group()
-            values.append(Decimal(token) if re.search(r"[.eE]", token) else int(token))
-            pos = match.end()
-        while pos < n and sql[pos] in " \t\r\n":
-            pos += 1
+        value, pos = _read_scalar(sql, pos, table)
+        values.append(value)
+        pos = _skip_whitespace(sql, pos)
         char = sql[pos : pos + 1]
         pos += 1
         if char == ",":

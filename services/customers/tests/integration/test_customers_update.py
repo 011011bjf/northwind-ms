@@ -114,3 +114,9 @@ def test_update_is_visible_in_the_next_listing(client, write_headers, customer):
     assert client.get("/customers").json()["items"][0]["phone"] == "030"
     _patch(client, write_headers, {"phone": "nuevo"})
     assert client.get("/customers").json()["items"][0]["phone"] == "nuevo"
+
+
+def test_update_with_a_non_ascii_look_alike_code_is_404(client, write_headers, customer):
+    response = _patch(client, write_headers, {"phone": "x"}, code="alfk%C4%B1")
+    assert response.status_code == 404
+    assert client.get("/customers/ALFKI").json()["version"] == 1

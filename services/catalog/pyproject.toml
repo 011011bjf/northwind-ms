@@ -22,6 +22,7 @@ dev = [
     "pgserver>=0.1.4",
     "pyyaml>=6",
     "jsonschema>=4.20",
+    "ruff>=0.6",
 ]
 
 [build-system]
@@ -40,3 +41,16 @@ markers = [
 filterwarnings = [
     "ignore::DeprecationWarning",
 ]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "C90"]
+# UP046/UP047: sintaxis de genéricos de Python 3.12; su arreglo automático es inseguro con Pydantic.
+ignore = ["E501", "UP046", "UP047"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Idioma de FastAPI: Depends/Query/Path/Header como valor por defecto de un parámetro.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Header", "fastapi.Body"]

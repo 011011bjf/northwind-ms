@@ -99,6 +99,8 @@ def test_customer_and_product_errors_are_reported_together(client, write_headers
         ({"customer_id": "alfki", "lines": []}, "lines"),
         ({"customer_id": "alfki"}, "lines"),
         ({"lines": LINES}, "customer_id"),
+        ({"customer_id": "ABCß", "lines": LINES}, "customer_id"),
+        ({"customer_id": "alfkı", "lines": LINES}, "customer_id"),
         ({"customer_id": "AB", "lines": LINES}, "customer_id"),
         ({"customer_id": "alfki", "lines": [{"product_id": 1, "quantity": 0}]}, "lines.0.quantity"),
         ({"customer_id": "alfki", "lines": [{"product_id": 1, "quantity": -3}]}, "lines.0.quantity"),
@@ -210,8 +212,6 @@ def test_a_database_failure_midway_leaves_neither_order_nor_lines(app, write_hea
 
 def test_a_commit_failure_rolls_everything_back(app, write_headers, db_session):
     from sqlalchemy.orm import Session
-
-    original = Session.commit
 
     def failing_commit(self):
         original_flush = self.flush

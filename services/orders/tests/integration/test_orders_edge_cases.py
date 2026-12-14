@@ -6,7 +6,7 @@ from app import schemas
 from app.main import create_app
 from fastapi.testclient import TestClient
 
-LATE_EVENING_UTC = dt.datetime(2026, 12, 15, 2, 0, tzinfo=dt.timezone.utc)  # 21:00 del día 14 en Bogotá
+LATE_EVENING_UTC = dt.datetime(2026, 12, 15, 2, 0, tzinfo=dt.UTC)  # 21:00 del día 14 en Bogotá
 VALID = {"customer_id": "ALFKI", "lines": [{"product_id": 1, "quantity": 1}]}
 
 

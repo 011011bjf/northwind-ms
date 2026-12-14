@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 from tests.fakes import FakeServices, customer_body, product_body
 
@@ -95,5 +95,5 @@ def test_simulated_not_found_matches_the_error_schema():
 def test_a_product_that_breaks_the_contract_is_detected():
     broken = product_body(1)
     broken["unit_price"] = "18"
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         _validate(CATALOG, "ProductDetail", broken)

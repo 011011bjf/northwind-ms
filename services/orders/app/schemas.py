@@ -37,7 +37,14 @@ Quantity = Annotated[int, Field(ge=1, le=SMALLINT_MAX)]
 
 
 def normalize_customer_id(value: str) -> str:
-    return value.strip().upper()
+    """Código sin espacios en los extremos y, si es ASCII, en mayúsculas.
+
+    `str.upper()` convierte algunas letras no ASCII en ASCII ('ß' -> 'SS', 'ı' -> 'I'): sin esta
+    guarda, 'ABCß' se aceptaría como el código 'ABCSS'. Un valor con caracteres no ASCII se deja
+    tal cual y falla el patrón de cinco caracteres alfanuméricos ASCII.
+    """
+    cleaned = value.strip()
+    return cleaned.upper() if cleaned.isascii() else cleaned
 
 
 def _clean_customer_id(value: object) -> object:
@@ -86,7 +93,7 @@ def set_business_timezone(name: str) -> None:
 
 
 def _utcnow() -> dt.datetime:
-    return dt.datetime.now(dt.timezone.utc)
+    return dt.datetime.now(dt.UTC)
 
 
 def today() -> dt.date:

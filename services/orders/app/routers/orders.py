@@ -1,7 +1,6 @@
 import datetime as dt
 
 from fastapi import APIRouter, Depends, Path, Query, Response
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.cache import ListCache, get_cache

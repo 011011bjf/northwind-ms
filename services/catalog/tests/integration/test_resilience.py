@@ -11,7 +11,7 @@ from sqlalchemy import exc as sa_exc
 
 from app.cache import ListCache, build_redis_client
 from app.config import Settings
-from app.db import get_session
+from app.db import build_engine, build_session_factory, get_session
 from app.main import create_app
 
 SECRET_PASSWORD = "super-secret-pw"
@@ -251,3 +251,38 @@ def test_any_database_range_error_is_422_not_500(settings, db_engine):
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
     assert "smallint" not in response.text
+
+
+# ---------- Pool de conexiones agotado ----------
+
+
+def test_a_saturated_pool_answers_503_within_the_connect_timeout(settings, db_engine):
+    """Con todas las conexiones ocupadas, esperar una libre no puede durar los 30 s por defecto."""
+    app = create_app(settings, ListCache(None, 30))
+    small = build_engine(settings.database_url, 1, pool_size=1, max_overflow=0)
+    app.state.engine = small
+    app.state.session_factory = build_session_factory(small)
+    held = small.connect()  # ocupa la única conexión del pool
+    try:
+        with TestClient(app) as client:
+            started = time.monotonic()
+            reads = client.get("/products")
+            ready = client.get("/health/ready")
+            elapsed = time.monotonic() - started
+        _assert_clean_503(reads)
+        assert ready.status_code == 503
+        assert elapsed < 5, f"con el pool agotado tardó {elapsed:.2f}s"
+    finally:
+        held.close()
+
+
+def test_the_pool_recovers_when_a_connection_is_released(settings, db_engine):
+    app = create_app(settings, ListCache(None, 30))
+    small = build_engine(settings.database_url, 1, pool_size=1, max_overflow=0)
+    app.state.engine = small
+    app.state.session_factory = build_session_factory(small)
+    held = small.connect()
+    with TestClient(app) as client:
+        _assert_clean_503(client.get("/products"))
+        held.close()
+        assert client.get("/products").status_code == 200

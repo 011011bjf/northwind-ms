@@ -131,3 +131,11 @@ def test_creation_is_visible_in_the_next_listing(client, write_headers):
     assert client.get("/customers").json()["total"] == 0
     client.post("/customers", json=VALID, headers=write_headers)
     assert client.get("/customers").json()["total"] == 1
+
+
+@pytest.mark.parametrize("code", ["ABCß", "alfkı", "ＡＬＦＫＩ"])
+def test_non_ascii_look_alike_codes_are_rejected_not_converted(client, write_headers, db_session, code):
+    response = client.post("/customers", json={"customer_id": code, "company_name": "x"}, headers=write_headers)
+    assert response.status_code == 422
+    assert "customer_id" in {d["field"] for d in response.json()["error"]["details"]}
+    assert _count(db_session) == 0
